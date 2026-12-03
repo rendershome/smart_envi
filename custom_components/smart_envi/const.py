@@ -34,6 +34,7 @@ ENDPOINTS = {
     "device_list": "device/list",
     "device_get": "device/{device_id}",
     "device_update": "device/update-temperature/{device_id}",
+    "night_light": "device/night-light-setting/{device_id}",
     "schedule_list": "schedule/list",
 }
 

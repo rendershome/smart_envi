@@ -13,6 +13,7 @@ A comprehensive Home Assistant integration for Envi Smart Heaters with enhanced 
 - **Climate Control**: Full temperature control (50°F - 86°F) and on/off functionality
 - **Sensor Platform**: 10 diagnostic sensors per device (signal strength, firmware, mode, schedule info, WiFi, location, model, serial, last update)
 - **Binary Sensor Platform**: 5 binary sensors per device (freeze protect, child lock, schedule active, hold, online)
+- **Night Light**: on/off, brightness and colour, plus its Auto / On / Off mode
 - **DataUpdateCoordinator**: Efficient parallel updates for all devices
 - **Temperature Conversion**: Automatic Celsius/Fahrenheit conversion support
 - **Custom Services**: Advanced functionality for scheduling and status monitoring
@@ -49,6 +50,8 @@ For each Envi heater, the integration creates:
 - **1 Climate Entity**: Temperature control and on/off
 - **10 Sensor Entities**: Signal strength, firmware version, mode, schedule name/temperature, WiFi SSID, location, model, serial number, last update
 - **5 Binary Sensor Entities**: Freeze protection, child lock, schedule active, hold, online status
+- **Night Light** (light): on/off, brightness and RGB colour. Turning it on sets the app's On mode, turning it off sets Off; in Auto mode it shows as off
+- **Night Light Mode** (select): Auto, On or Off, as in the Envi app
 
 ## Usage
 
@@ -104,7 +107,7 @@ scripts/develop   # run a local Home Assistant at http://localhost:8123 with thi
 scripts/live-check  # check the API client against your real Envi account (read-only; --write, --dump)
 ```
 
-Dev dependencies in `requirements.txt` are pinned to the Home Assistant release that the newest test harness (`pytest-homeassistant-custom-component`) supports. That is currently 2026.10.4, older than the 2026.11 the integration needs, so tests that need the climate entity fail until the harness supports 2026.11. Set `VENV=/some/path` to use a different virtualenv location.
+Dev dependencies in `requirements.txt` pin Home Assistant together with [`pytest-homeassistant`](https://github.com/home-assistant/core/tree/dev/packages/pytest-homeassistant), Home Assistant's own test package, whose version always matches the Home Assistant release it supports. Upgrade the two together. Set `VENV=/some/path` to use a different virtualenv location.
 
 ## Contributing
 

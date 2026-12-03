@@ -1,11 +1,8 @@
 # Development dependencies: a local Home Assistant to run the integration in,
-# plus the test harness and linter. Keep homeassistant in step with the version
-# pytest-homeassistant-custom-component pins.
-#
-# The integration needs Home Assistant 2026.11 or later (see hacs.json), but the
-# newest harness (0.13.375) pins homeassistant==2026.10.4. Until a harness
-# release supports 2026.11, the tests that need the climate entity fail here.
-# Move both pins up together once one does.
-homeassistant==2026.10.4
-pytest-homeassistant-custom-component==0.13.375
+# plus the test harness and linter. pytest-homeassistant is Home Assistant's own
+# test package; its version matches the Home Assistant release it supports, so
+# move both pins together. The integration needs Home Assistant 2026.11 or later
+# (see hacs.json); pytest-homeassistant's first release is 2026.12.
+homeassistant==2026.12.0
+pytest-homeassistant==2026.12.0
 ruff==0.17.0

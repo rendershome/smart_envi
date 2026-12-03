@@ -79,6 +79,57 @@ def parse_api_bool(value, default: bool) -> bool:
     return default
 
 
+NIGHT_LIGHT_MODES = ("auto", "on", "off")
+NIGHT_LIGHT_MIN_BRIGHTNESS = 1
+NIGHT_LIGHT_MAX_BRIGHTNESS = 100
+
+
+def night_light_mode(setting: dict | None) -> str | None:
+    """Return a night_light_setting's mode: "auto", "on", "off", or None if unclear.
+
+    Envi reports the mode as three flags, exactly one of them true.
+    """
+    if not isinstance(setting, dict):
+        return None
+    active = [mode for mode in NIGHT_LIGHT_MODES if setting.get(mode) is True]
+    return active[0] if len(active) == 1 else None
+
+
+def build_night_light_setting(
+    current: dict | None,
+    mode: str | None = None,
+    brightness: int | None = None,
+    color: tuple[int, int, int] | None = None,
+) -> dict:
+    """Build the full body for a night light change, as the Envi app sends it.
+
+    Envi expects all five fields every time, so anything not being changed is
+    taken from the current setting. Brightness is clamped to 1-100 and each
+    colour channel to 0-255.
+    """
+    current = current if isinstance(current, dict) else {}
+    mode = mode or night_light_mode(current) or "off"
+    if mode not in NIGHT_LIGHT_MODES:
+        raise ValueError(f"Unknown night light mode: {mode}")
+
+    if brightness is None:
+        brightness = current.get("brightness", NIGHT_LIGHT_MAX_BRIGHTNESS)
+    brightness = max(
+        NIGHT_LIGHT_MIN_BRIGHTNESS, min(NIGHT_LIGHT_MAX_BRIGHTNESS, int(brightness))
+    )
+
+    if color is None:
+        old = current.get("color") if isinstance(current.get("color"), dict) else {}
+        color = (old.get("r", 255), old.get("g", 255), old.get("b", 255))
+    r, g, b = (max(0, min(255, int(channel))) for channel in color)
+
+    return {
+        **{flag: flag == mode for flag in NIGHT_LIGHT_MODES},
+        "brightness": brightness,
+        "color": {"r": r, "g": g, "b": b},
+    }
+
+
 class EnviApiError(Exception):
     """Base exception for Envi API errors.
 
@@ -325,8 +376,10 @@ class EnviApiClient:
                     resp.raise_for_status()
                     data = await resp.json()
                     
-                    # Validate response structure
-                    self._validate_response(data, endpoint)
+                    # Validate response structure. Only reads carry 'data': a
+                    # successful write answers with just status and msg.
+                    if method.upper() == "GET":
+                        self._validate_response(data, endpoint)
                     
                     # Check API-level success status (some endpoints may not use status field)
                     api_status = data.get("status")
@@ -519,22 +572,16 @@ class EnviApiClient:
         device_data = await self.get_device_state(device_id)
         return device_data.get("night_light_setting", {})
 
-    async def set_night_light_setting(
-        self, device_id: str, brightness: int | None = None, 
-        color: dict | None = None, auto: bool | None = None, on: bool | None = None
-    ) -> dict:
-        """Update night light settings."""
-        current = await self.get_night_light_setting(device_id)
-        payload = {
-            "brightness": brightness if brightness is not None else current.get("brightness"),
-            "color": color if color else current.get("color"),
-            "auto": auto if auto is not None else current.get("auto"),
-            "on": on if on is not None else current.get("on"),
-        }
-        # Use the working update endpoint
-        endpoint = ENDPOINTS["device_update"].format(device_id=device_id)
-        return await self._request("PATCH", endpoint, json={"night_light_setting": payload})
+    async def set_night_light_setting(self, device_id: str, setting: dict) -> dict:
+        """Send a full night light setting (see build_night_light_setting)."""
+        device_id = self._validate_device_id(device_id)
+        endpoint = ENDPOINTS["night_light"].format(device_id=device_id)
+        return await self._request("PATCH", endpoint, json=setting)
 
+    # The pilot light and display setters below send to update-temperature,
+    # which only accepts temperature and state (msgCode 5011 for anything
+    # else), so they don't work. Their real endpoints aren't known yet;
+    # nothing calls them.
     async def get_pilot_light_setting(self, device_id: str) -> dict:
         """Get pilot light settings for a device."""
         device_data = await self.get_device_state(device_id)

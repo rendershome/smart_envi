@@ -6,11 +6,17 @@ import logging
 from datetime import datetime, timedelta
 
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import EnviApiClient, EnviApiError, EnviAuthenticationError, EnviDeviceError
+from .api import (
+    EnviApiClient,
+    EnviApiError,
+    EnviAuthenticationError,
+    EnviDeviceError,
+    build_night_light_setting,
+)
 from .const import DOMAIN, SCAN_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
@@ -257,6 +263,33 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
         if not isinstance(schedule, dict):
             return None
         return self.schedules.get(schedule.get("schedule_id"))
+
+    async def async_set_night_light(
+        self,
+        device_id: str,
+        mode: str | None = None,
+        brightness: int | None = None,
+        color: tuple[int, int, int] | None = None,
+    ) -> None:
+        """Change a heater's night light and show the change straight away.
+
+        The heater takes a few seconds to report a change, so once Envi accepts
+        it the new setting goes into the cache and listeners are told; the next
+        poll then confirms it.
+        """
+        device_id = str(device_id)
+        data = self.get_device_data(device_id)
+        if data is None:
+            raise HomeAssistantError(f"No data for heater {device_id} yet")
+        setting = build_night_light_setting(
+            data.get("night_light_setting"), mode=mode, brightness=brightness, color=color
+        )
+        try:
+            await self.client.set_night_light_setting(device_id, setting)
+        except EnviApiError as err:
+            raise HomeAssistantError(f"Failed to change the night light: {err}") from err
+        self.device_data[device_id] = {**data, "night_light_setting": setting}
+        self.async_set_updated_data(self.device_data)
 
     def device_key(self, device_id: str) -> str:
         """Return the stable key for a heater: its serial number.
