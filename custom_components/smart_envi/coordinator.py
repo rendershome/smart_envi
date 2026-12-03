@@ -6,6 +6,7 @@ import logging
 from datetime import datetime, timedelta
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -60,8 +61,9 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
             Dictionary mapping device_id to device data
             
         Raises:
-            UpdateFailed: If authentication fails, API errors occur, or no device
-                data is available (even from cache)
+            ConfigEntryAuthFailed: If Envi rejects the stored credentials
+            UpdateFailed: If API errors occur, or no device data is available
+                (even from cache)
         """
         try:
             # Always fetch device IDs first to handle new devices
@@ -141,8 +143,9 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
             return device_data
 
         except EnviAuthenticationError as err:
-            _LOGGER.exception("Authentication failed: %s", err)
-            raise UpdateFailed(f"Authentication failed: {err}") from err
+            # Envi rejected the stored credentials (e.g. the password was
+            # changed): ask the user to log in again instead of retrying.
+            raise ConfigEntryAuthFailed(f"Authentication failed: {err}") from err
         except EnviApiError as err:
             _LOGGER.exception("API error during update: %s", err)
             raise UpdateFailed(f"API error: {err}") from err

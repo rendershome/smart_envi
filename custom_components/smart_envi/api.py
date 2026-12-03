@@ -4,7 +4,8 @@ import json
 import logging
 import re
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 
 import aiohttp
 from aiohttp import ClientError, ClientTimeout
@@ -15,6 +16,7 @@ from .const import (
     MAX_RETRIES,
     INITIAL_RETRY_DELAY,
     MAX_RETRY_DELAY,
+    NO_SCHEDULES_MSG_CODE,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -22,6 +24,27 @@ _LOGGER = logging.getLogger(__name__)
 # Retry configuration
 RETRYABLE_STATUS_CODES = (429, 500, 502, 503, 504)  # Rate limit and server errors
 RETRYABLE_EXCEPTIONS = (aiohttp.ClientError, asyncio.TimeoutError)
+
+
+def _parse_retry_after(value: str | None, default: float) -> float:
+    """Return the wait in seconds that a Retry-After header asks for.
+
+    The header is either a number of seconds or an HTTP date. Anything
+    missing or unreadable gives the default.
+    """
+    if not value:
+        return default
+    try:
+        return max(0.0, float(value))
+    except ValueError:
+        pass
+    try:
+        when = parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return default
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    return max(0.0, (when - datetime.now(UTC)).total_seconds())
 
 
 def _redact_sensitive_data(text: str) -> str:
@@ -40,9 +63,31 @@ def _redact_sensitive_data(text: str) -> str:
     return text
 
 
+def parse_api_bool(value, default: bool) -> bool:
+    """Read an Envi on/off setting such as child_lock_setting or freeze_protect_setting.
+
+    These are plain booleans: false means the feature is off, as the Envi app
+    shows it. Accepts bool, 0/1 and "true"/"false"; None or anything else
+    gives the default.
+    """
+    if isinstance(value, bool):
+        return value
+    if value in (1, "1", "true", "True"):
+        return True
+    if value in (0, "0", "false", "False"):
+        return False
+    return default
+
+
 class EnviApiError(Exception):
-    """Base exception for Envi API errors."""
-    pass
+    """Base exception for Envi API errors.
+
+    msg_code is Envi's msgCode for the failure, when the response had one.
+    """
+
+    def __init__(self, message: str = "", msg_code: int | str | None = None) -> None:
+        super().__init__(message)
+        self.msg_code = msg_code
 
 
 class EnviAuthenticationError(EnviApiError):
@@ -88,8 +133,8 @@ class EnviApiClient:
         otherwise defaults to 365 days.
         
         Raises:
-            EnviAuthenticationError: If authentication fails (invalid credentials,
-                network error, or API rejection)
+            EnviAuthenticationError: If Envi rejects the credentials
+            EnviApiError: If Envi can't be reached or answers with a 429 or 5xx
         """
         fresh_device_id = f"ha_{uuid.uuid4().hex}"
         payload = {
@@ -121,9 +166,12 @@ class EnviApiClient:
                         body = {}
                     msg = body.get("msg") or "no message"
                     msg_code = body.get("msgCode")
-                    raise EnviAuthenticationError(
-                        f"Login failed (HTTP {resp.status}, msgCode {msg_code}): {msg}"
-                    )
+                    message = f"Login failed (HTTP {resp.status}, msgCode {msg_code}): {msg}"
+                    # A 429 or 5xx means Envi couldn't answer, not that the
+                    # credentials are wrong, so it must not trigger reauth.
+                    if resp.status == 429 or resp.status >= 500:
+                        raise EnviApiError(message, msg_code)
+                    raise EnviAuthenticationError(message, msg_code)
                 data = json.loads(resp_text)
                 if data.get("status") != "success":
                     msg = data.get("msg", "unknown error")
@@ -136,17 +184,19 @@ class EnviApiClient:
                     "Envi login successful - token valid until %s",
                     self.token_expires.strftime("%Y-%m-%d %H:%M"),
                 )
-        except EnviAuthenticationError as err:
+        except EnviApiError as err:
             # Keep the server's reason instead of hiding it behind a generic message.
             self.token = None
             self.token_expires = None
             _LOGGER.error("Envi authentication failed: %s", err)
             raise
         except Exception as err:
+            # Network errors, timeouts and unreadable answers: Envi couldn't be
+            # reached, which says nothing about the credentials.
             self.token = None
             self.token_expires = None
             _LOGGER.error("Envi authentication failed", exc_info=True)
-            raise EnviAuthenticationError(f"Authentication failed: {err}") from err
+            raise EnviApiError(f"Could not log in to Envi: {err}") from err
 
     def _parse_jwt_expiry(self, token: str) -> datetime | None:
         """Extract real expiry from JWT token."""
@@ -234,7 +284,10 @@ class EnviApiClient:
                     
                     # Handle rate limiting (429)
                     if resp.status == 429:
-                        retry_after = int(resp.headers.get("Retry-After", INITIAL_RETRY_DELAY * (2 ** attempt)))
+                        retry_after = _parse_retry_after(
+                            resp.headers.get("Retry-After"),
+                            INITIAL_RETRY_DELAY * (2 ** attempt),
+                        )
                         if attempt < MAX_RETRIES:
                             _LOGGER.warning(
                                 "Rate limited (429). Retrying after %s seconds (attempt %s/%s)",
@@ -265,8 +318,9 @@ class EnviApiClient:
                         data = await resp.json()
                         msg = data.get("msg", "Bad Request")
                         msg_code = data.get("msgCode", "unknown")
-                        _LOGGER.error("API returned 400 Bad Request: %s (code: %s). Payload may be invalid.", msg, msg_code)
-                        raise EnviApiError(f"Bad Request: {msg} (code: {msg_code})")
+                        # Callers log it: some 400s are expected answers (see get_schedule_list)
+                        _LOGGER.debug("API returned 400 Bad Request: %s (code: %s)", msg, msg_code)
+                        raise EnviApiError(f"Bad Request: {msg} (code: {msg_code})", msg_code=msg_code)
                     
                     resp.raise_for_status()
                     data = await resp.json()
@@ -280,7 +334,7 @@ class EnviApiClient:
                         msg = data.get("msg", "Unknown error")
                         msg_code = data.get("msgCode", "unknown")
                         _LOGGER.warning("API returned error: %s (code: %s)", msg, msg_code)
-                        raise EnviApiError(f"API error: {msg} (code: {msg_code})")
+                        raise EnviApiError(f"API error: {msg} (code: {msg_code})", msg_code=msg_code)
                     
                     return data
                     
@@ -428,7 +482,13 @@ class EnviApiClient:
             - trigger_time: Time when schedule activates
             - day: Day of week (if applicable)
         """
-        data = await self._request("GET", ENDPOINTS["schedule_list"])
+        try:
+            data = await self._request("GET", ENDPOINTS["schedule_list"])
+        except EnviApiError as err:
+            # An account without schedules gets a 400 rather than an empty list
+            if str(err.msg_code) == str(NO_SCHEDULES_MSG_CODE):
+                return []
+            raise
         schedule_list = data.get("data", [])
         if not isinstance(schedule_list, list):
             _LOGGER.warning("Invalid schedule list format: expected list, got %s", type(schedule_list).__name__)

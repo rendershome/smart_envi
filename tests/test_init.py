@@ -70,6 +70,24 @@ async def test_setup_auth_failure_starts_reauth(
     assert config_entry.state is ConfigEntryState.SETUP_ERROR
 
 
+async def test_rejected_login_while_polling_starts_reauth(
+    hass: HomeAssistant, mock_client: AsyncMock, config_entry
+) -> None:
+    """A password changed while running asks for reauth on the next poll."""
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    mock_client.fetch_all_device_ids.side_effect = EnviAuthenticationError
+    coordinator = hass.data[DOMAIN][f"{DOMAIN}_coordinator_{config_entry.entry_id}"]
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    flows = hass.config_entries.flow.async_progress()
+    assert [flow["context"]["source"] for flow in flows] == ["reauth"]
+    assert flows[0]["context"]["entry_id"] == config_entry.entry_id
+
+
 async def test_unload(hass: HomeAssistant, mock_client: AsyncMock, config_entry) -> None:
     """Unloading the entry unloads the platforms."""
     config_entry.add_to_hass(hass)

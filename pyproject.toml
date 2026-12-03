@@ -2,7 +2,7 @@
 name = "smart_envi"
 version = "3.0.0"
 description = "Home Assistant custom integration for Envi Smart Heaters"
-requires-python = ">=3.13"
+requires-python = ">=3.14.2"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -10,7 +10,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
-target-version = "py313"
+target-version = "py314"
 extend-exclude = ["config"]
 
 [tool.ruff.lint]

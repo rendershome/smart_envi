@@ -104,7 +104,7 @@ scripts/develop   # run a local Home Assistant at http://localhost:8123 with thi
 scripts/live-check  # check the API client against your real Envi account (read-only; --write, --dump)
 ```
 
-Dev dependencies in `requirements.txt` are pinned to the Home Assistant release the integration is deployed on. Set `VENV=/some/path` to use a different virtualenv location.
+Dev dependencies in `requirements.txt` are pinned to the Home Assistant release that the newest test harness (`pytest-homeassistant-custom-component`) supports. That is currently 2026.10.4, older than the 2026.11 the integration needs, so tests that need the climate entity fail until the harness supports 2026.11. Set `VENV=/some/path` to use a different virtualenv location.
 
 ## Contributing
 

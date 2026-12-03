@@ -36,3 +36,7 @@ ENDPOINTS = {
     "device_update": "device/update-temperature/{device_id}",
     "schedule_list": "schedule/list",
 }
+
+# msgCode Envi sends, with HTTP 400, from schedule/list when the account has no
+# schedules ("Press + button to create a new schedule")
+NO_SCHEDULES_MSG_CODE = 5042
