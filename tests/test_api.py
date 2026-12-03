@@ -1,15 +1,24 @@
 """Tests for the Envi API client."""
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 import logging
+from unittest.mock import AsyncMock, patch
 
+import aiohttp
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import pytest
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.smart_envi.api import EnviApiClient, EnviAuthenticationError
-from custom_components.smart_envi.const import BASE_URL, ENDPOINTS
+from custom_components.smart_envi.api import (
+    EnviApiClient,
+    EnviApiError,
+    EnviAuthenticationError,
+    _parse_retry_after,
+)
+from custom_components.smart_envi.const import BASE_URL, ENDPOINTS, MAX_RETRY_DELAY
 
 from .conftest import PASSWORD, USERNAME
 
@@ -38,3 +47,109 @@ async def test_authenticate_reports_server_message(
     assert "Incorrect login credentials" in caplog.text
     assert PASSWORD not in caplog.text
     assert client.token is None
+
+
+def _logged_in_client(hass: HomeAssistant) -> EnviApiClient:
+    client = EnviApiClient(async_get_clientsession(hass), USERNAME, PASSWORD)
+    client.token = "test-token"
+    return client
+
+
+async def test_schedule_list_without_schedules_is_empty(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Envi answers an account with no schedules with a 400 and msgCode 5042."""
+    aioclient_mock.get(
+        f"{BASE_URL}/{ENDPOINTS['schedule_list']}",
+        status=400,
+        json={
+            "status": "error",
+            "msgCode": 5042,
+            "msg": "Press \u201c+\u201d button to create a new schedule",
+        },
+    )
+
+    assert await _logged_in_client(hass).get_schedule_list() == []
+    assert "ERROR" not in caplog.text
+
+
+async def test_schedule_list_other_bad_request_still_raises(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """Only the no-schedules answer is treated as an empty list."""
+    aioclient_mock.get(
+        f"{BASE_URL}/{ENDPOINTS['schedule_list']}",
+        status=400,
+        json={"status": "error", "msgCode": 4000, "msg": "Something else"},
+    )
+
+    with pytest.raises(EnviApiError, match="Something else") as exc:
+        await _logged_in_client(hass).get_schedule_list()
+    assert exc.value.msg_code == 4000
+
+
+@pytest.mark.parametrize("status", [429, 500, 503])
+async def test_login_outage_is_not_an_auth_error(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, status: int
+) -> None:
+    """Envi failing to answer a login must not look like rejected credentials."""
+    aioclient_mock.post(
+        f"{BASE_URL}/{ENDPOINTS['auth_login']}",
+        status=status,
+        json={"msg": "Service unavailable"},
+    )
+    client = EnviApiClient(async_get_clientsession(hass), USERNAME, PASSWORD)
+
+    with pytest.raises(EnviApiError) as exc:
+        await client.authenticate()
+    assert not isinstance(exc.value, EnviAuthenticationError)
+
+
+async def test_login_network_error_is_not_an_auth_error(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """A network failure during login is a connection problem, not bad credentials."""
+    aioclient_mock.post(
+        f"{BASE_URL}/{ENDPOINTS['auth_login']}", exc=aiohttp.ClientError("boom")
+    )
+    client = EnviApiClient(async_get_clientsession(hass), USERNAME, PASSWORD)
+
+    with pytest.raises(EnviApiError) as exc:
+        await client.authenticate()
+    assert not isinstance(exc.value, EnviAuthenticationError)
+
+
+def test_parse_retry_after() -> None:
+    """Retry-After is read as seconds or as an HTTP date."""
+    now = datetime.now(UTC)
+    assert _parse_retry_after("7", 2) == 7
+    assert _parse_retry_after(None, 2) == 2
+    assert _parse_retry_after("", 2) == 2
+    assert _parse_retry_after("soon", 2) == 2
+    assert _parse_retry_after(format_datetime(now - timedelta(minutes=1), usegmt=True), 2) == 0
+    in_30s = _parse_retry_after(format_datetime(now + timedelta(seconds=30), usegmt=True), 2)
+    assert 25 <= in_30s <= 30
+
+
+async def test_rate_limit_with_http_date_retry_after(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """A Retry-After date is waited out instead of crashing the request."""
+    retry_at = datetime.now(UTC) + timedelta(seconds=30)
+    aioclient_mock.get(
+        f"{BASE_URL}/{ENDPOINTS['schedule_list']}",
+        status=429,
+        headers={"Retry-After": format_datetime(retry_at, usegmt=True)},
+    )
+
+    with (
+        patch("custom_components.smart_envi.api.asyncio.sleep", new=AsyncMock()) as sleep,
+        pytest.raises(EnviApiError, match="Rate limited"),
+    ):
+        await _logged_in_client(hass).get_schedule_list()
+
+    assert sleep.await_count > 0
+    for call in sleep.await_args_list:
+        assert 0 < call.args[0] <= min(30, MAX_RETRY_DELAY)

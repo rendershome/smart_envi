@@ -163,3 +163,20 @@ async def test_schedules_fetched_once_per_interval(
     await coordinator.async_refresh()
     await coordinator.async_refresh()
     assert mock_client.get_schedule_list.await_count == 1
+
+
+async def test_freeze_protect_and_child_lock_read_as_shown_in_app(
+    hass: HomeAssistant, mock_client: AsyncMock, config_entry
+) -> None:
+    """The settings are plain booleans: false is off, as the Envi app shows it."""
+    await _setup(hass, config_entry)
+
+    # The fixture has freeze_protect_setting False and child_lock_setting True
+    freeze = hass.states.get(_entity_id(hass, "binary_sensor", f"{DOMAIN}_{SERIAL}_freeze_protect"))
+    child_lock = hass.states.get(_entity_id(hass, "binary_sensor", f"{DOMAIN}_{SERIAL}_child_lock"))
+    assert freeze.state == "off"
+    assert child_lock.state == "on"
+
+    climate = hass.states.get(_entity_id(hass, "climate", f"{DOMAIN}_{SERIAL}"))
+    assert climate.attributes["freeze_protect"] is False
+    assert climate.attributes["child_lock"] is True

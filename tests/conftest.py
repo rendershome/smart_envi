@@ -5,7 +5,7 @@ from collections.abc import Generator
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.smart_envi.const import DOMAIN
 
@@ -32,6 +32,13 @@ DEVICE_STATE = {
     "location_name": "Living Room",
     "freeze_protect_setting": False,
     "child_lock_setting": True,
+    "night_light_setting": {
+        "auto": False,
+        "on": True,
+        "off": False,
+        "brightness": 50,
+        "color": {"r": 255, "g": 2, "b": 0},
+    },
     "is_schedule_active": True,
     "is_hold": False,
     "schedule": {
@@ -72,12 +79,6 @@ SCHEDULE = {
         },
     ],
 }
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    """Allow Home Assistant to load custom_components/smart_envi."""
-    return
 
 
 @pytest.fixture

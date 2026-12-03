@@ -17,7 +17,7 @@ from .const import (
     MIN_TEMPERATURE,
     MIN_TEMPERATURE_C,
 )
-from .api import EnviApiError, EnviDeviceError, EnviAuthenticationError
+from .api import EnviApiError, EnviDeviceError, EnviAuthenticationError, parse_api_bool
 from .coordinator import EnviDataUpdateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -156,35 +156,12 @@ class EnviHeater(CoordinatorEntity, ClimateEntity):
             "schedule_active": data.get("is_schedule_active", False),
             "schedule_name": schedule_name,
             "schedule_temperature": schedule_temp,
-            "freeze_protect": self._parse_inverted_bool(data.get("freeze_protect_setting"), default_on=True),
-            "child_lock": self._parse_inverted_bool(data.get("child_lock_setting"), default_on=False),
+            "freeze_protect": parse_api_bool(data.get("freeze_protect_setting"), default=True),
+            "child_lock": parse_api_bool(data.get("child_lock_setting"), default=False),
             "hold": data.get("is_hold", False),
             "geofence_active": data.get("is_geofence_active", False),
             "last_update": data.get("device_status_res_at") or data.get("device_status_req_at"),
         }
-
-    def _parse_inverted_bool(self, value, default_on: bool = True) -> bool:
-        """Parse API boolean values with inverted semantics.
-        
-        API returns True when feature is OFF, False when ON.
-        
-        Args:
-            value: API value (bool, int, str, or None)
-            default_on: Default value if None or unexpected type
-            
-        Returns:
-            Inverted boolean (True = feature ON, False = feature OFF)
-        """
-        if value is None:
-            return default_on
-        if isinstance(value, bool):
-            return not value
-        if isinstance(value, (int, str)):
-            if value in (1, "true", "True", "1"):
-                return False
-            if value in (0, "false", "False", "0"):
-                return True
-        return not bool(value)
 
     @property
     def available(self) -> bool:

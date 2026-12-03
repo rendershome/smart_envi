@@ -1,16 +1,20 @@
 [project]
 name = "smart_envi"
-version = "3.0.0"
+version = "3.1.0"
 description = "Home Assistant custom integration for Envi Smart Heaters"
-requires-python = ">=3.13"
+requires-python = ">=3.14.2"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+# pytest-homeassistant: let Home Assistant install its httpx alias before respx
+# is imported (its mocks still use respx directly).
+addopts = "-p no:respx"
+pythonpath = ["."]
 
 [tool.ruff]
-target-version = "py313"
+target-version = "py314"
 extend-exclude = ["config"]
 
 [tool.ruff.lint]
