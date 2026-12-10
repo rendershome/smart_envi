@@ -277,7 +277,11 @@ Use at your own risk. The developers are not responsible for any issues that may
 
 ## 📝 Version History
 
-### v3.2.1 (Current)
+### v3.2.2 (Current)
+- Outages no longer fill the log, and temperatures are sent as whole degrees
+- See [RELEASE_NOTES_v3.2.2.md](../../RELEASE_NOTES_v3.2.2.md) for full details
+
+### v3.2.1
 - Child Lock and Freeze Protection wording, stale readings, setting temperature and mode together, and `get_schedule` fixed
 - See [RELEASE_NOTES_v3.2.1.md](../../RELEASE_NOTES_v3.2.1.md) for full details
 
