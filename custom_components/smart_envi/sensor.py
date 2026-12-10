@@ -82,13 +82,7 @@ class EnviSensor(EnviEntity, SensorEntity):
         self.async_write_ha_state()
 
     def _update_from_coordinator(self) -> None:
-        """Update sensor state from coordinator data."""
-        data = self.coordinator.get_device_data(self.device_id)
-        if not data:
-            self._attr_available = False
-            return
-        # Override in subclasses
-        self._attr_available = True
+        """Update sensor state from coordinator data. Each sensor overrides this."""
 
 
 class EnviSignalStrengthSensor(EnviSensor):
@@ -117,9 +111,6 @@ class EnviSignalStrengthSensor(EnviSensor):
                 self._attr_native_value = int(signal_strength)
             else:
                 self._attr_native_value = None
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 class EnviFirmwareVersionSensor(EnviSensor):
@@ -143,9 +134,6 @@ class EnviFirmwareVersionSensor(EnviSensor):
         if data:
             firmware = data.get("firmware_version")
             self._attr_native_value = firmware or "Unknown"
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 class EnviModeSensor(EnviSensor):
@@ -176,9 +164,6 @@ class EnviModeSensor(EnviSensor):
                 self._attr_extra_state_attributes = {"mode_number": mode}
             else:
                 self._attr_native_value = "Unknown"
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 class EnviScheduleNameSensor(EnviSensor):
@@ -218,9 +203,6 @@ class EnviScheduleNameSensor(EnviSensor):
             else:
                 self._attr_native_value = "None"
                 self._attr_extra_state_attributes = {}
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 class EnviScheduleTemperatureSensor(EnviSensor):
@@ -267,9 +249,6 @@ class EnviScheduleTemperatureSensor(EnviSensor):
                     self._attr_native_value = None
             else:
                 self._attr_native_value = None
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 class EnviNextScheduleChangeSensor(EnviSensor):
@@ -291,9 +270,7 @@ class EnviNextScheduleChangeSensor(EnviSensor):
         """Update from the device's upcoming schedule event."""
         data = self.coordinator.get_device_data(self.device_id)
         if not data:
-            self._attr_available = False
             return
-        self._attr_available = True
         schedule = data.get("schedule")
         if not data.get("is_schedule_active") or not isinstance(schedule, dict):
             self._attr_native_value = None
@@ -338,9 +315,6 @@ class EnviWiFiSSIDSensor(EnviSensor):
         if data:
             ssid = data.get("ssid")
             self._attr_native_value = ssid or "Unknown"
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 class EnviLocationSensor(EnviSensor):
@@ -364,9 +338,6 @@ class EnviLocationSensor(EnviSensor):
         if data:
             location = data.get("location_name") or data.get("relative_location_name")
             self._attr_native_value = location or "Unknown"
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 class EnviModelSensor(EnviSensor):
@@ -390,9 +361,6 @@ class EnviModelSensor(EnviSensor):
         if data:
             model = data.get("model_no")
             self._attr_native_value = model or "Unknown"
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 class EnviSerialSensor(EnviSensor):
@@ -416,9 +384,6 @@ class EnviSerialSensor(EnviSensor):
         if data:
             serial = data.get("serial_no")
             self._attr_native_value = serial or "Unknown"
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 class EnviLastUpdateSensor(EnviSensor):
@@ -506,9 +471,6 @@ class EnviLastUpdateSensor(EnviSensor):
             else:
                 # No timestamp available - set to None for TIMESTAMP device class
                 self._attr_native_value = None
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 async def async_setup_entry(

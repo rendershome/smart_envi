@@ -2,7 +2,6 @@
 from datetime import timedelta
 
 DOMAIN = "smart_envi"
-OPTIONS_KEY = "smart_envi_options"
 
 # Update interval: 30 seconds (balance between responsiveness and API load)
 SCAN_INTERVAL = timedelta(seconds=30)

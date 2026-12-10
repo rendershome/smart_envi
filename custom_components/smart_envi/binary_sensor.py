@@ -69,12 +69,7 @@ class EnviBinarySensor(EnviEntity, BinarySensorEntity):
         self.async_write_ha_state()
 
     def _update_from_coordinator(self) -> None:
-        """Update sensor state from coordinator data."""
-        data = self.coordinator.get_device_data(self.device_id)
-        if not data:
-            return
-        # Override in subclasses
-        pass
+        """Update sensor state from coordinator data. Each sensor overrides this."""
 
 
 class EnviFreezeProtectBinarySensor(EnviBinarySensor):
@@ -108,9 +103,6 @@ class EnviFreezeProtectBinarySensor(EnviBinarySensor):
                 type(freeze_protect).__name__,
                 self._attr_is_on
             )
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 class EnviChildLockBinarySensor(EnviBinarySensor):
@@ -145,9 +137,6 @@ class EnviChildLockBinarySensor(EnviBinarySensor):
                 type(child_lock).__name__,
                 self._attr_is_on
             )
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 class EnviScheduleActiveBinarySensor(EnviBinarySensor):
@@ -171,9 +160,6 @@ class EnviScheduleActiveBinarySensor(EnviBinarySensor):
         data = self.coordinator.get_device_data(self.device_id)
         if data:
             self._attr_is_on = data.get("is_schedule_active", False)
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 class EnviHoldBinarySensor(EnviBinarySensor):
@@ -197,9 +183,6 @@ class EnviHoldBinarySensor(EnviBinarySensor):
         data = self.coordinator.get_device_data(self.device_id)
         if data:
             self._attr_is_on = data.get("is_hold", False)
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 class EnviOnlineBinarySensor(EnviBinarySensor):
@@ -224,10 +207,8 @@ class EnviOnlineBinarySensor(EnviBinarySensor):
             # Device is online if we have data and device_status is 1
             device_status = data.get("device_status", 0)
             self._attr_is_on = device_status == 1 and self.coordinator.last_update_success
-            self._attr_available = True
         else:
             self._attr_is_on = False
-            self._attr_available = False
 
 
 async def async_setup_entry(

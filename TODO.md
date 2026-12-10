@@ -21,12 +21,8 @@ Reproduced in tests unless marked otherwise.
 
 ## Unknown
 
-- [ ] **What `is_schedule_active` means.** A real schedule with an upcoming event reported it as false, on a schedule that hadn't run yet. The Schedule Active sensor, Next Schedule Change sensor and `get_schedule`'s `enabled` all rely on it. Check with a real schedule, before and after its first event.
 - [ ] **Schedules on a Celsius account with API v2.** Only tested in Fahrenheit.
-- [ ] **Changing the night light through API v2.** The Envi app sends the same request, but ours hasn't been confirmed separately.
 
 ## Cleanup
 
-- [ ] **Unused code that would post to the wrong endpoint:** `set_mode`, `set_pilot_light_setting` and `set_display_setting` in `api.py`. Plus five unused imports (`ruff check --no-fix --select F custom_components`).
-- [ ] **Out-of-date release files:** `create_release.sh` and `create_release.ps1` are tied to v2.0.0 and take a token on the command line. `README_RELEASE.md`, `DEVELOPMENT_WORKFLOW.md`, `TESTING_DEVELOP_BRANCH.md` and `HACS_SUBMISSION_GUIDE.md` also describe v2.0.0 or HACS.
 - [ ] **Links to the old repository name:** `manifest.json` and `CODEOWNERS` name `raeapps`. GitHub redirects its links to `rendershome`, so the integration's help link opens upstream's `HELP.md`, not the fork's.

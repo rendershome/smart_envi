@@ -14,7 +14,6 @@ A comprehensive Home Assistant integration for Envi Smart Heaters (manufactured 
 - **Retry Logic**: Automatic retry on authentication failures
 - **Error Classification**: Specific error types for better debugging
 - **Connection Resilience**: Handles network issues gracefully
-- **Temperature Conversion**: Built-in C/F conversion utilities
 - **Schedules**: Reads heating schedules (view-only)
 
 #### 🏠 Improved Climate Entities
@@ -108,19 +107,19 @@ Monitor device status with binary sensors:
 
 #### Refresh All Heaters
 ```yaml
-service: smart_envi.refresh_all
+action: smart_envi.refresh_all
 ```
 
 #### Get Heater Schedule
 Retrieve the current schedule for a heater. It lists every event in the week; edit the schedule in the Envi app.
 
 ```yaml
-service: smart_envi.get_schedule
+action: smart_envi.get_schedule
 data:
   entity_id: climate.smart_envi_12345
 ```
 
-**Response** (available in Developer Tools → Services → Call Service → Show response):
+**Response** (available in Developer Tools → Actions → Perform action):
 ```yaml
 device_id: "12345"
 schedule_id: 777
@@ -145,17 +144,17 @@ times:  # in the schedule's own time zone
 
 #### Get Heater Status
 ```yaml
-service: smart_envi.get_status
+action: smart_envi.get_status
 data:
   entity_id: climate.smart_envi_12345
 ```
 
 #### Test Connection
 ```yaml
-service: smart_envi.test_connection
+action: smart_envi.test_connection
 ```
 
-**Note**: Some settings (freeze protect, child lock, hold) cannot be changed via the API and will return an error. These must be changed through the Envi mobile app.
+**Note**: Some settings (freeze protect, child lock, hold) are read-only in Home Assistant. Change them in the Envi app.
 
 ## 🔍 Troubleshooting
 

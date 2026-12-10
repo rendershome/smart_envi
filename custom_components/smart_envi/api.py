@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 
 import aiohttp
-from aiohttp import ClientError, ClientTimeout
+from aiohttp import ClientTimeout
 
 from .const import (
     BASE_URL,
@@ -482,12 +482,6 @@ class EnviApiClient:
         
         return device_data
 
-    async def update_device(self, device_id: str, payload: dict) -> dict:
-        """Update device temperature and/or state."""
-        device_id = self._validate_device_id(device_id)
-        endpoint = ENDPOINTS["device_update"].format(device_id=device_id)
-        return await self._request("PATCH", endpoint, json=payload)
-
     async def set_temperature(self, device_id: str, temperature: float) -> dict:
         """Set target temperature for a device.
         
@@ -524,25 +518,12 @@ class EnviApiClient:
         endpoint = ENDPOINTS["device_update"].format(device_id=device_id)
         return await self._request("PATCH", endpoint, json={"state": state})
 
-    async def set_mode(self, device_id: str, mode: int) -> dict:
-        """Set device mode (1 = heat, 3 = auto, etc.)."""
-        device_id = self._validate_device_id(device_id)
-        endpoint = ENDPOINTS["device_update"].format(device_id=device_id)
-        return await self._request("PATCH", endpoint, json={"mode": mode})
-
     # Schedule Management
     async def get_schedule_list(self) -> list[dict]:
         """Get list of all schedules.
         
         Returns:
-            List of schedule dictionaries, each containing:
-            - id: Schedule ID
-            - device_id: Associated device ID
-            - name: Schedule name
-            - enabled: Whether schedule is enabled
-            - temperature: Target temperature
-            - trigger_time: Time when schedule activates
-            - day: Day of week (if applicable)
+            List of schedule dictionaries (see schedule.py for their shape)
         """
         try:
             data = await self._request("GET", ENDPOINTS["schedule_list"])
@@ -557,117 +538,17 @@ class EnviApiClient:
             return []
         return schedule_list
 
-    async def get_schedule(self, schedule_id: int) -> dict:
-        """Get a specific schedule by ID.
-        
-        Args:
-            schedule_id: Schedule ID to retrieve
-            
-        Returns:
-            Schedule dictionary with schedule details
-            
-        Raises:
-            EnviDeviceError: If schedule is not found
-        """
-        schedules = await self.get_schedule_list()
-        for schedule in schedules:
-            if isinstance(schedule, dict) and schedule.get("id") == schedule_id:
-                return schedule
-        raise EnviDeviceError(f"Schedule {schedule_id} not found")
-
     # Device Settings
-    async def get_night_light_setting(self, device_id: str) -> dict:
-        """Get night light settings for a device."""
-        device_data = await self.get_device_state(device_id)
-        return device_data.get("night_light_setting", {})
-
     async def set_night_light_setting(self, device_id: str, setting: dict) -> dict:
         """Send a full night light setting (see build_night_light_setting)."""
         device_id = self._validate_device_id(device_id)
         endpoint = ENDPOINTS["night_light"].format(device_id=device_id)
         return await self._request("PATCH", endpoint, json=setting)
 
-    # The pilot light and display setters below send to update-temperature,
-    # which only accepts temperature and state (msgCode 5011 for anything
-    # else), so they don't work. Their real endpoints aren't known yet;
-    # nothing calls them.
-    async def get_pilot_light_setting(self, device_id: str) -> dict:
-        """Get pilot light settings for a device."""
-        device_data = await self.get_device_state(device_id)
-        return device_data.get("pilot_light_setting", {})
-
-    async def set_pilot_light_setting(
-        self, device_id: str, brightness: int | None = None,
-        always_on: bool | None = None, auto_dim: bool | None = None, auto_dim_time: int | None = None
-    ) -> dict:
-        """Update pilot light settings."""
-        current = await self.get_pilot_light_setting(device_id)
-        payload = {
-            "brightness": brightness if brightness is not None else current.get("brightness"),
-            "always_on": always_on if always_on is not None else current.get("always_on"),
-            "auto_dim": auto_dim if auto_dim is not None else current.get("auto_dim"),
-            "auto_dim_time": auto_dim_time if auto_dim_time is not None else current.get("auto_dim_time"),
-        }
-        # Use the working update endpoint
-        endpoint = ENDPOINTS["device_update"].format(device_id=device_id)
-        return await self._request("PATCH", endpoint, json={"pilot_light_setting": payload})
-
-    async def get_display_setting(self, device_id: str) -> dict:
-        """Get display settings for a device."""
-        device_data = await self.get_device_state(device_id)
-        return device_data.get("display_setting", {})
-
-    async def set_display_setting(
-        self, device_id: str, display_brightness: dict | None = None, timeout: dict | None = None
-    ) -> dict:
-        """Update display settings."""
-        current = await self.get_display_setting(device_id)
-        payload = {
-            "display_brightness": display_brightness if display_brightness else current.get("display_brightness"),
-            "timeout": timeout if timeout else current.get("timeout"),
-        }
-        # Use the working update endpoint
-        endpoint = ENDPOINTS["device_update"].format(device_id=device_id)
-        return await self._request("PATCH", endpoint, json={"display_setting": payload})
-
     # Utility Methods
     async def get_device_full_info(self, device_id: str) -> dict:
         """Get complete device information including all settings."""
         return await self.get_device_state(device_id)
-
-    def convert_temperature(self, temperature: float, from_unit: str, to_unit: str) -> float:
-        """Convert temperature between Celsius and Fahrenheit.
-        
-        Args:
-            temperature: Temperature value to convert
-            from_unit: Source unit ("C" or "F")
-            to_unit: Target unit ("C" or "F")
-            
-        Returns:
-            Converted temperature value
-            
-        Raises:
-            ValueError: If from_unit or to_unit is not "C" or "F"
-        """
-        # Validate and normalize unit strings
-        from_unit_upper = from_unit.upper().strip()
-        to_unit_upper = to_unit.upper().strip()
-        
-        valid_units = {"C", "F"}
-        if from_unit_upper not in valid_units:
-            raise ValueError(f"Invalid source unit '{from_unit}'. Must be 'C' or 'F'")
-        if to_unit_upper not in valid_units:
-            raise ValueError(f"Invalid target unit '{to_unit}'. Must be 'C' or 'F'")
-        
-        # No conversion needed
-        if from_unit_upper == to_unit_upper:
-            return temperature
-        
-        # Perform conversion
-        if from_unit_upper == "C" and to_unit_upper == "F":
-            return (temperature * 9/5) + 32
-        else:  # from_unit_upper == "F" and to_unit_upper == "C"
-            return (temperature - 32) * 5/9
 
     async def test_connection(self) -> bool:
         """Test API connection."""

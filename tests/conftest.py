@@ -110,5 +110,4 @@ def mock_client() -> Generator[AsyncMock]:
         client.fetch_all_device_ids.return_value = [DEVICE_ID]
         client.get_device_state.return_value = dict(DEVICE_STATE)
         client.get_schedule_list.return_value = [SCHEDULE]
-        client.convert_temperature.side_effect = lambda t, f, to: t
         yield client

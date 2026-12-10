@@ -16,7 +16,7 @@ from .const import (
     MIN_TEMPERATURE,
     MIN_TEMPERATURE_C,
 )
-from .api import EnviApiError, EnviDeviceError, EnviAuthenticationError, parse_api_bool
+from .api import EnviApiError, EnviDeviceError, parse_api_bool
 from .coordinator import EnviDataUpdateCoordinator
 from .entity import EnviEntity
 from .schedule import event_temperature
@@ -59,7 +59,6 @@ class EnviHeater(EnviEntity, ClimateEntity):
         | ClimateEntityFeature.TURN_OFF
     )
     _attr_target_temperature_step = 1.0
-    _enable_turn_on_off_backwards_compatibility = False
     
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""

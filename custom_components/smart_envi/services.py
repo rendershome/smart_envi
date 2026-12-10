@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
 
 import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
@@ -12,11 +11,8 @@ from homeassistant.helpers import entity_registry
 from homeassistant.const import ATTR_ENTITY_ID
 
 from .const import DOMAIN
-from .api import EnviApiClient, EnviApiError, EnviDeviceError
+from .api import EnviApiClient, EnviApiError
 from .schedule import WEEKDAYS, event_temperature, weekly_events
-
-if TYPE_CHECKING:
-    from .coordinator import EnviDataUpdateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
