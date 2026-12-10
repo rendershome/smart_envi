@@ -9,17 +9,17 @@ from homeassistant.components.binary_sensor import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 
 from .api import parse_api_bool
 from .const import DOMAIN
 from .coordinator import EnviDataUpdateCoordinator
+from .entity import EnviEntity
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class EnviBinarySensor(CoordinatorEntity, BinarySensorEntity):
+class EnviBinarySensor(EnviEntity, BinarySensorEntity):
     """Base class for Envi binary sensors."""
 
     def __init__(
@@ -80,7 +80,7 @@ class EnviBinarySensor(CoordinatorEntity, BinarySensorEntity):
 class EnviFreezeProtectBinarySensor(EnviBinarySensor):
     """Binary sensor for freeze protection status."""
 
-    _attr_device_class = BinarySensorDeviceClass.SAFETY
+    # No device class: "safety" shows on as "Unsafe" and off as "Safe"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_icon = "mdi:snowflake-alert"
 
@@ -116,8 +116,9 @@ class EnviFreezeProtectBinarySensor(EnviBinarySensor):
 class EnviChildLockBinarySensor(EnviBinarySensor):
     """Binary sensor for child lock status."""
 
-    _attr_device_class = BinarySensorDeviceClass.LOCK
+    # No device class: "lock" shows on as "Unlocked" and off as "Locked"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:account-lock"
 
     def __init__(
         self,

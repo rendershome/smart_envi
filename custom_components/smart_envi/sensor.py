@@ -8,11 +8,11 @@ from homeassistant.components.sensor import SensorEntity, SensorStateClass, Sens
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 
 from .const import DOMAIN
 from .coordinator import EnviDataUpdateCoordinator
+from .entity import EnviEntity
 from .schedule import event_temperature
 
 _LOGGER = logging.getLogger(__name__)
@@ -25,7 +25,7 @@ MODE_MAP = {
 }
 
 
-class EnviSensor(CoordinatorEntity, SensorEntity):
+class EnviSensor(EnviEntity, SensorEntity):
     """Base class for Envi sensors."""
 
     def __init__(

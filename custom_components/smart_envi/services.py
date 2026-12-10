@@ -13,7 +13,7 @@ from homeassistant.const import ATTR_ENTITY_ID
 
 from .const import DOMAIN
 from .api import EnviApiClient, EnviApiError, EnviDeviceError
-from .schedule import event_temperature
+from .schedule import WEEKDAYS, event_temperature, weekly_events
 
 if TYPE_CHECKING:
     from .coordinator import EnviDataUpdateCoordinator
@@ -118,11 +118,16 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             
         Returns:
             Dictionary containing schedule information:
-            - schedule_id: Schedule ID (if exists)
-            - enabled: Whether schedule is enabled
-            - name: Schedule name
-            - times: List of schedule time entries (if available)
             - device_id: Associated device ID
+            - schedule_id: Schedule ID, or None if the heater has no schedule
+            - enabled: Whether Envi says the schedule is active
+            - name: Schedule name
+            - temperature: Temperature the next event sets
+            - temperature_unit: Unit of the schedule's temperatures
+            - timezone: Time zone that times are in
+            - next_change: When the next event is, in UTC
+            - trigger_time, day: The same, as a UTC time and weekday
+            - times: Every event in the week: day, time, temperature and title
             
         Raises:
             HomeAssistantError: If entity_id is missing, device_id cannot be determined,
@@ -142,44 +147,46 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             raise HomeAssistantError("Smart Envi integration not configured or API client unavailable")
         
         try:
-            # Get device state to find schedule_id
             device_data = await client.get_device_state(device_id)
-            schedule_info = device_data.get("schedule", {})
-            
-            schedule_id = None
-            if isinstance(schedule_info, dict):
-                schedule_id = schedule_info.get("schedule_id") or schedule_info.get("id")
-            
-            # If schedule_id exists, try to get full schedule details
+            # The heater's own "schedule" is its next event; the weekly times
+            # are only in the schedule list.
+            upcoming = device_data.get("schedule")
+            if not isinstance(upcoming, dict):
+                upcoming = {}
+            schedule_id = upcoming.get("schedule_id")
+            schedule: dict = {}
+            if schedule_id:
+                schedule = next(
+                    (
+                        s
+                        for s in await client.get_schedule_list()
+                        if isinstance(s, dict) and s.get("id") == schedule_id
+                    ),
+                    {},
+                )
+
             schedule_data = {
                 "device_id": device_id,
                 "schedule_id": schedule_id,
-                "enabled": schedule_info.get("enabled", False) if isinstance(schedule_info, dict) else False,
-                "name": schedule_info.get("name") or schedule_info.get("title") if isinstance(schedule_info, dict) else None,
-                "temperature": event_temperature(schedule_info) if isinstance(schedule_info, dict) else None,
-                "times": schedule_info.get("times", []) if isinstance(schedule_info, dict) else [],
+                "enabled": bool(device_data.get("is_schedule_active", False)),
+                "name": schedule.get("name") or upcoming.get("name") or upcoming.get("title"),
+                "temperature": event_temperature(upcoming),
+                "temperature_unit": schedule.get("temperature_unit"),
+                "timezone": schedule.get("timezone"),
+                "next_change": upcoming.get("eventDate"),
+                "trigger_time": upcoming.get("trigger_time"),
+                "day": upcoming.get("day"),
+                "times": [
+                    {
+                        "day": WEEKDAYS[event.weekday],
+                        "time": event.start.isoformat(),
+                        "temperature": event.temperature,
+                        "title": event.title,
+                    }
+                    for event in weekly_events(schedule)
+                ],
             }
-            
-            # If we have a schedule_id, try to get more details from schedule list
-            if schedule_id:
-                try:
-                    schedule_list = await client.get_schedule_list()
-                    for schedule in schedule_list:
-                        if isinstance(schedule, dict) and schedule.get("id") == schedule_id:
-                            # Merge additional schedule details
-                            schedule_data.update({
-                                "enabled": schedule.get("enabled", schedule_data["enabled"]),
-                                "name": schedule.get("name") or schedule_data["name"],
-                                "temperature": schedule.get("temperature") or schedule_data["temperature"],
-                                "times": schedule.get("times", schedule_data["times"]),
-                                "trigger_time": schedule.get("trigger_time"),
-                                "day": schedule.get("day"),
-                            })
-                            break
-                except Exception as e:
-                    _LOGGER.debug("Could not fetch full schedule details: %s", e)
-                    # Continue with device state schedule info
-            
+
             _LOGGER.debug("Retrieved schedule for %s", entity_id)
             return schedule_data
         except EnviApiError as e:

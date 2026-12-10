@@ -9,18 +9,16 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import NIGHT_LIGHT_MODES, night_light_mode
 from .const import DOMAIN
 from .coordinator import EnviDataUpdateCoordinator
+from .entity import EnviEntity
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class EnviNightLightModeSelect(
-    CoordinatorEntity[EnviDataUpdateCoordinator], SelectEntity
-):
+class EnviNightLightModeSelect(EnviEntity, SelectEntity):
     """The night light's mode, as the Envi app offers it: Auto, On or Off."""
 
     _attr_options = list(NIGHT_LIGHT_MODES)

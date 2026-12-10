@@ -15,11 +15,11 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import NIGHT_LIGHT_MAX_BRIGHTNESS, night_light_mode
 from .const import DOMAIN
 from .coordinator import EnviDataUpdateCoordinator
+from .entity import EnviEntity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,7 +34,7 @@ def ha_to_envi_brightness(value: int) -> int:
     return max(1, round(value * NIGHT_LIGHT_MAX_BRIGHTNESS / 255))
 
 
-class EnviNightLight(CoordinatorEntity[EnviDataUpdateCoordinator], LightEntity):
+class EnviNightLight(EnviEntity, LightEntity):
     """A heater's night light.
 
     On and Off map to the Envi app's On and Off. In the app's Auto mode the

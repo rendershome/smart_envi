@@ -41,7 +41,7 @@ Each heater automatically creates 10 diagnostic sensors:
 #### 🔘 Binary Sensor Entities
 Each heater automatically creates 5 binary sensors:
 - **Freeze Protection**: Freeze protection status (on/off)
-- **Child Lock**: Child lock status (locked/unlocked)
+- **Child Lock**: Child lock status (on/off)
 - **Schedule Active**: Whether a schedule is currently active
 - **Hold**: Whether device is in hold mode
 - **Online**: Device connectivity status
@@ -102,7 +102,7 @@ service: smart_envi.refresh_all
 ```
 
 #### Get Heater Schedule
-Retrieve the current schedule for a heater. This is useful to see the existing schedule before editing it.
+Retrieve the current schedule for a heater. It lists every event in the week; edit the schedule in the Envi app.
 
 ```yaml
 service: smart_envi.get_schedule
@@ -112,18 +112,25 @@ data:
 
 **Response** (available in Developer Tools → Services → Call Service → Show response):
 ```yaml
-schedule_id: 12345
-device_id: "abc123"
+device_id: "12345"
+schedule_id: 777
 enabled: true
 name: "My Schedule"
-temperature: 72
-times:
-  - time: "08:00:00"
-    temperature: 72
-    enabled: true
-  - time: "18:00:00"
-    temperature: 68
-    enabled: true
+temperature: 68
+temperature_unit: "F"
+timezone: "America/Toronto"
+next_change: "2026-10-12T22:00:00.000Z"  # UTC, as are trigger_time and day
+trigger_time: "22:00"
+day: "monday"
+times:  # in the schedule's own time zone
+  - day: "monday"
+    time: "08:00:00"
+    temperature: 72.0
+    title: "Morning"
+  - day: "monday"
+    time: "18:00:00"
+    temperature: 68.0
+    title: "Evening"
 ```
 
 #### Get Heater Status
@@ -192,7 +199,7 @@ logger:
 The integration uses a DataUpdateCoordinator that:
 - Updates all devices in parallel every 30 seconds
 - Fetches device list on each update to handle new devices
-- Maintains cached data for offline devices
+- Shows a heater as unavailable while it can't be read
 - Provides efficient updates to all entity types
 
 ### Error Handling
