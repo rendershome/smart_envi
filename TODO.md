@@ -13,11 +13,8 @@ Reproduced in tests unless marked otherwise.
 - [ ] **Offline heater shows old values.** When Envi reports a heater offline (`device_status` 0), the climate entity becomes unavailable, but its sensors, night light and calendar don't. Fix in `EnviEntity.available` (`entity.py`); the Online sensor must stay available to say Off.
 - [ ] **New heaters need a reload.** Entities are only created at setup, in each platform's `async_setup_entry`.
 - [ ] **Permanent errors are retried.** A 404 is tried four times, with waits of 1, 2 and 4 seconds, then reported as a network error. The retry block in `EnviApiClient._request` (`api.py`) catches every `ClientError`.
-- [ ] **Outages fill the log.** When the heater list can't be read, every poll logs a traceback. See the `_LOGGER.exception` call in `_async_update_data` (`coordinator.py`).
 - [ ] **Actions stay registered after the integration is unloaded.** The `services_setup` flag keeps `hass.data[DOMAIN]` from ever being empty, so `async_unload_entry` (`__init__.py`) never reaches the cleanup.
-- [ ] **Fahrenheit heater with Home Assistant in Celsius** is sent values like `69.80000000000001`. Round to whole degrees in `_async_send_temperature` (`climate.py`). What Envi does with such values isn't known.
 - [ ] **Several Envi accounts** (from reading the code): `get_schedule` and `get_status` always use the first account. See `_get_client_from_domain` (`services.py`).
-- [ ] **Rejected login during a heater read** (from reading the code) counts as a failed read rather than asking to log in again. See `_async_update_data` (`coordinator.py`).
 
 ## Unknown
 

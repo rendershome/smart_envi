@@ -36,7 +36,7 @@ async def test_authenticate_reports_server_message(
     )
     client = EnviApiClient(async_get_clientsession(hass), USERNAME, PASSWORD)
 
-    caplog.set_level(logging.INFO)
+    caplog.set_level(logging.DEBUG)
     with pytest.raises(
         EnviAuthenticationError, match="Incorrect login credentials"
     ) as exc:

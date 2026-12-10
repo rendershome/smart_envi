@@ -57,6 +57,7 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
         self._unread_device_ids: set[str] = set()
         self.schedules: dict[int, dict] = {}
         self._schedules_fetched_at: datetime | None = None
+        self._schedules_failing = False
 
     async def _async_update_data(self) -> dict[str, dict]:
         """Fetch data from Envi API.
@@ -102,35 +103,30 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
                     exc_type = type(result).__name__
                     exc_msg = str(result)
                     failed_devices.append((device_id, exc_type, exc_msg))
-                    _LOGGER.warning(
-                        "Error fetching device %s: %s: %s",
+                    # Warn when a heater first fails, not on every poll after
+                    first = device_id not in self._unread_device_ids
+                    _LOGGER.log(
+                        logging.WARNING if first else logging.DEBUG,
+                        "Could not read heater %s: %s: %s",
                         device_id,
                         exc_type,
                         exc_msg,
+                        exc_info=None if isinstance(result, EnviApiError) else result,
                     )
                     # Keep previous data: it still says which heater this is
                     if device_id in self.device_data:
                         device_data[device_id] = self.device_data[device_id]
-                        _LOGGER.debug("Using cached data for device %s", device_id)
-                    else:
-                        _LOGGER.error(
-                            "Device %s failed and no cached data available. "
-                            "Device will appear unavailable.",
-                            device_id,
-                        )
                 else:
                     device_data[device_id] = result
                     successful_updates += 1
-            
-            # Log summary
-            if failed_devices:
-                _LOGGER.warning(
-                    "Update completed with %s successful and %s failed devices",
-                    successful_updates,
-                    len(failed_devices),
-                )
-            else:
-                _LOGGER.debug("Successfully updated all %s devices", successful_updates)
+                    if device_id in self._unread_device_ids:
+                        _LOGGER.info("Heater %s can be read again", device_id)
+
+            _LOGGER.debug(
+                "Update completed with %s successful and %s failed devices",
+                successful_updates,
+                len(failed_devices),
+            )
 
             # Store the data
             self.device_data = device_data
@@ -151,10 +147,11 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
             # changed): ask the user to log in again instead of retrying.
             raise ConfigEntryAuthFailed(f"Authentication failed: {err}") from err
         except EnviApiError as err:
-            _LOGGER.exception("API error during update: %s", err)
+            # Home Assistant logs this once, and again when updates recover
             raise UpdateFailed(f"API error: {err}") from err
         except Exception as err:
-            _LOGGER.error("Unexpected error during update: %s", err, exc_info=True)
+            if self.last_update_success:
+                _LOGGER.exception("Unexpected error during update")
             raise UpdateFailed(f"Unexpected error: {err}") from err
 
     async def async_refresh_device(self, device_id: str) -> dict | None:
@@ -196,11 +193,11 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
             return None
 
     async def _fetch_device_data_safe(self, device_id: str) -> dict:
-        """Safely fetch device data with error handling and validation.
+        """Fetch device data and check that it is usable.
         
         This method is used by the coordinator to fetch individual device data
-        in parallel. Errors are caught and re-raised so the coordinator can
-        handle them appropriately (keeping cached data for failed devices).
+        in parallel. The coordinator logs and handles anything it raises
+        (keeping cached data for failed devices).
         
         Args:
             device_id: Device ID to fetch data for
@@ -214,28 +211,11 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
             Exception: For unexpected errors
         """
         device_id_str = str(device_id)
-        try:
-            data = await self.client.get_device_state(device_id_str)
-            
-            # Validate we got meaningful data
-            if not data or not isinstance(data, dict):
-                _LOGGER.warning("Empty or invalid data for device %s", device_id_str)
-                raise EnviDeviceError(f"Invalid data for device {device_id_str}")
-            
-            _LOGGER.debug("Fetched data for device %s: %s", device_id_str, data.get("name", "Unknown"))
-            return data
-        except EnviDeviceError as err:
-            # Device-specific errors - don't retry, but log
-            _LOGGER.warning("Device error for %s: %s", device_id_str, err)
-            raise
-        except EnviApiError as err:
-            # API errors - may be transient, log but don't retry here (retry handled in API client)
-            _LOGGER.warning("API error fetching device %s: %s", device_id_str, err)
-            raise
-        except Exception as err:
-            # Unexpected errors - log with full context
-            _LOGGER.warning("Unexpected error fetching device %s: %s", device_id_str, err, exc_info=True)
-            raise
+        data = await self.client.get_device_state(device_id_str)
+        if not data or not isinstance(data, dict):
+            raise EnviDeviceError(f"Invalid data for device {device_id_str}")
+        _LOGGER.debug("Fetched data for device %s: %s", device_id_str, data.get("name", "Unknown"))
+        return data
 
     async def _async_refresh_schedules(self) -> None:
         """Refresh the schedule list if it is stale. Failures keep the old list."""
@@ -248,8 +228,14 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
         try:
             schedules = await self.client.get_schedule_list()
         except EnviApiError as err:
-            _LOGGER.warning("Could not refresh schedules, keeping previous list: %s", err)
+            _LOGGER.log(
+                logging.DEBUG if self._schedules_failing else logging.WARNING,
+                "Could not refresh schedules, keeping previous list: %s",
+                err,
+            )
+            self._schedules_failing = True
             return
+        self._schedules_failing = False
         self.schedules = {
             s["id"]: s for s in schedules if isinstance(s, dict) and s.get("id") is not None
         }

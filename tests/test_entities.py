@@ -87,6 +87,36 @@ async def test_celsius_heater_set_temperature_sends_whole_degrees(
     celsius_heater.set_temperature.assert_awaited_once_with(DEVICE_ID, 21)
 
 
+@pytest.mark.parametrize(
+    ("unit", "display", "shown", "sent"),
+    [
+        ("F", METRIC_SYSTEM, 21, 70),  # 69.8°F
+        ("F", METRIC_SYSTEM, 20, 68),  # exactly 68°F
+        ("F", METRIC_SYSTEM, 30, 86),  # the maximum
+        ("C", US_CUSTOMARY_SYSTEM, 70, 21),  # 21.1°C
+        ("C", METRIC_SYSTEM, 20.5, 21),  # halves round up
+        ("F", US_CUSTOMARY_SYSTEM, 72, 72),  # no conversion
+    ],
+)
+async def test_converted_temperature_is_sent_as_whole_degrees(
+    hass: HomeAssistant, mock_client: AsyncMock, config_entry, unit, display, shown, sent
+) -> None:
+    """Converting between °C and °F doesn't send the heater fractions of a degree."""
+    hass.config.units = display
+    mock_client.get_device_state.return_value = {**DEVICE_STATE, "temperature_unit": unit}
+    await _setup(hass, config_entry)
+
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": _entity_id(hass, "climate", f"{DOMAIN}_{SERIAL}"), "temperature": shown},
+        blocking=True,
+    )
+    (device_id, temperature), _ = mock_client.set_temperature.await_args
+    assert (device_id, temperature) == (DEVICE_ID, sent)
+    assert isinstance(temperature, int)
+
+
 async def test_offline_heater_is_unavailable(
     hass: HomeAssistant, mock_client: AsyncMock, config_entry
 ) -> None:

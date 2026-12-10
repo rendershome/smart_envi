@@ -1,4 +1,5 @@
 import logging
+import math
 from typing import ClassVar
 
 from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature
@@ -270,12 +271,13 @@ class EnviHeater(EnviEntity, ClimateEntity):
     async def _async_send_temperature(self, temperature: float) -> None:
         """Send a validated target temperature to the heater."""
         unit = self._temperature_unit_api
-        # The heater takes whole degrees; send an int when the value is one
-        temp_to_send = int(temperature) if float(temperature).is_integer() else temperature
+        # The heater takes whole degrees, but a temperature that Home Assistant
+        # converted from another unit usually isn't one (21°C is 69.8°F)
+        temp_to_send = math.floor(temperature + 0.5)
 
         try:
             await self.client.set_temperature(self.device_id, temp_to_send)
-            self._target_temperature = temperature
+            self._target_temperature = temp_to_send
             _LOGGER.debug("Set temperature to %s°%s for %s", temp_to_send, unit, self.device_id)
             # Refresh this device's data immediately
             await self.coordinator.async_refresh_device(self.device_id)

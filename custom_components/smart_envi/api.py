@@ -239,14 +239,14 @@ class EnviApiClient:
             # Keep the server's reason instead of hiding it behind a generic message.
             self.token = None
             self.token_expires = None
-            _LOGGER.error("Envi authentication failed: %s", err)
+            _LOGGER.debug("Envi authentication failed: %s", err)
             raise
         except Exception as err:
             # Network errors, timeouts and unreadable answers: Envi couldn't be
             # reached, which says nothing about the credentials.
             self.token = None
             self.token_expires = None
-            _LOGGER.error("Envi authentication failed", exc_info=True)
+            _LOGGER.debug("Envi authentication failed", exc_info=True)
             raise EnviApiError(f"Could not log in to Envi: {err}") from err
 
     def _parse_jwt_expiry(self, token: str) -> datetime | None:
@@ -278,12 +278,12 @@ class EnviApiClient:
         # For device list endpoint, check for 'data' key
         if "device/list" in endpoint:
             if "data" not in data:
-                _LOGGER.warning("Device list response missing 'data' key: %s", data.keys())
+                _LOGGER.debug("Device list response missing 'data' key: %s", data.keys())
         
         # For device endpoints, check for 'data' key
         if endpoint.startswith("device/") and not endpoint.endswith("/list"):
             if "data" not in data:
-                _LOGGER.warning("Device response missing 'data' key: %s", data.keys())
+                _LOGGER.debug("Device response missing 'data' key: %s", data.keys())
 
     async def _request(self, method: str, endpoint: str, **kwargs) -> dict:
         """Internal request with automatic token refresh, retry logic, and error handling.
@@ -293,6 +293,9 @@ class EnviApiClient:
         - Retry with exponential backoff for transient errors
         - Rate limiting protection (429 handling)
         - Comprehensive error handling
+
+        Failures are logged at debug level only: polling repeats them for as
+        long as an outage lasts, so whoever handles the error decides what to log.
         """
         if self.token is None:
             await self.authenticate()
@@ -328,7 +331,7 @@ class EnviApiClient:
                                 kwargs["headers"] = headers
                             continue  # Retry the request
                         else:
-                            _LOGGER.error("Authentication failed after retry")
+                            _LOGGER.debug("Authentication failed after retry")
                             self.token = None
                             self.token_expires = None
                             raise EnviAuthenticationError("Authentication failed")
@@ -340,28 +343,28 @@ class EnviApiClient:
                             INITIAL_RETRY_DELAY * (2 ** attempt),
                         )
                         if attempt < MAX_RETRIES:
-                            _LOGGER.warning(
+                            _LOGGER.debug(
                                 "Rate limited (429). Retrying after %s seconds (attempt %s/%s)",
                                 retry_after, attempt + 1, MAX_RETRIES + 1
                             )
                             await asyncio.sleep(min(retry_after, MAX_RETRY_DELAY))
                             continue
                         else:
-                            _LOGGER.error("Rate limited (429) - max retries exceeded")
+                            _LOGGER.debug("Rate limited (429) - max retries exceeded")
                             raise EnviApiError("Rate limited - too many requests")
                     
                     # Handle server errors (retryable)
                     if resp.status in RETRYABLE_STATUS_CODES:
                         if attempt < MAX_RETRIES:
                             delay = min(INITIAL_RETRY_DELAY * (2 ** attempt), MAX_RETRY_DELAY)
-                            _LOGGER.warning(
+                            _LOGGER.debug(
                                 "Server error %s. Retrying after %s seconds (attempt %s/%s)",
                                 resp.status, delay, attempt + 1, MAX_RETRIES + 1
                             )
                             await asyncio.sleep(delay)
                             continue
                         else:
-                            _LOGGER.error("Server error %s - max retries exceeded", resp.status)
+                            _LOGGER.debug("Server error %s - max retries exceeded", resp.status)
                             resp.raise_for_status()
                     
                     # Don't raise on 400 - we want to handle it ourselves
@@ -386,7 +389,7 @@ class EnviApiClient:
                     if api_status is not None and api_status != "success":
                         msg = data.get("msg", "Unknown error")
                         msg_code = data.get("msgCode", "unknown")
-                        _LOGGER.warning("API returned error: %s (code: %s)", msg, msg_code)
+                        _LOGGER.debug("API returned error: %s (code: %s)", msg, msg_code)
                         raise EnviApiError(f"API error: {msg} (code: {msg_code})", msg_code=msg_code)
                     
                     return data
@@ -395,17 +398,17 @@ class EnviApiClient:
                 last_exception = err
                 if attempt < MAX_RETRIES:
                     delay = min(INITIAL_RETRY_DELAY * (2 ** attempt), MAX_RETRY_DELAY)
-                    _LOGGER.warning(
+                    _LOGGER.debug(
                         "Network error during API request: %s. Retrying after %s seconds (attempt %s/%s)",
                         err, delay, attempt + 1, MAX_RETRIES + 1
                     )
                     await asyncio.sleep(delay)
                     continue
                 else:
-                    _LOGGER.error("Network error - max retries exceeded: %s", err)
+                    _LOGGER.debug("Network error - max retries exceeded: %s", err)
                     raise EnviApiError(f"Network error: {err}") from err
             except json.JSONDecodeError as err:
-                _LOGGER.error("Invalid JSON response from API: %s", err)
+                _LOGGER.debug("Invalid JSON response from API: %s", err)
                 raise EnviApiError("Invalid response from API") from err
         
         # If we exhausted retries, raise the last exception
@@ -473,7 +476,7 @@ class EnviApiClient:
         device_data = data.get("data", {})
         
         if not isinstance(device_data, dict):
-            _LOGGER.error("Invalid device data format for device %s: expected dict, got %s", device_id, type(device_data).__name__)
+            _LOGGER.debug("Invalid device data format for device %s: expected dict, got %s", device_id, type(device_data).__name__)
             return {}
         
         # Validate required fields
