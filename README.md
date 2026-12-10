@@ -1,7 +1,5 @@
 # Envi Smart Heater Integration for Home Assistant
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-
 > **⚠️ DISCLAIMER**: This is an **UNOFFICIAL** integration. This integration is not created, maintained, or endorsed by EHEAT, Inc. or Envi. It uses the Envi API in an unofficial capacity. Use at your own risk.
 
 A comprehensive Home Assistant integration for Envi Smart Heaters with enhanced reliability, error handling, and advanced features.
@@ -11,24 +9,24 @@ A comprehensive Home Assistant integration for Envi Smart Heaters with enhanced 
 ## Features
 
 - **Climate Control**: Full temperature control (50°F - 86°F) and on/off functionality
-- **Sensor Platform**: 10 diagnostic sensors per device (signal strength, firmware, mode, schedule info, WiFi, location, model, serial, last update)
+- **Sensor Platform**: 11 sensors per device (signal strength, firmware, mode, schedule info, next schedule change, WiFi, location, model, serial, last update)
 - **Binary Sensor Platform**: 5 binary sensors per device (freeze protect, child lock, schedule active, hold, online)
 - **Night Light**: on/off, brightness and colour, plus its Auto / On / Off mode
 - **DataUpdateCoordinator**: Efficient parallel updates for all devices
 - **Temperature Conversion**: Automatic Celsius/Fahrenheit conversion support
-- **Custom Services**: Advanced functionality for scheduling and status monitoring
-- **Robust Error Handling**: Graceful degradation and detailed error reporting
+- **Custom Services**: Reading schedules and heater status
+- **Robust Error Handling**: A heater that can't be read shows as unavailable instead of showing old values
 
 ## Installation
 
-### HACS (Recommended)
+### Marketplace (Recommended)
 
-1. Open HACS in Home Assistant
-2. Go to Integrations
-3. Click the three dots menu → Custom repositories
-4. Add this repository URL
-5. Search for "Envi Smart Heater" and install
-6. Restart Home Assistant
+Marketplace is built into Home Assistant and replaces HACS.
+
+1. Open Marketplace in Home Assistant
+2. Add this repository's GitHub address as a custom repository (Home Assistant asks you to connect GitHub first)
+3. Install "Envi Smart Heater"
+4. Restart Home Assistant
 
 ### Manual Installation
 
@@ -48,8 +46,9 @@ A comprehensive Home Assistant integration for Envi Smart Heaters with enhanced 
 
 For each Envi heater, the integration creates:
 - **1 Climate Entity**: Temperature control and on/off
-- **10 Sensor Entities**: Signal strength, firmware version, mode, schedule name/temperature, WiFi SSID, location, model, serial number, last update
+- **11 Sensor Entities**: Signal strength, firmware version, mode, schedule name/temperature, next schedule change, WiFi SSID, location, model, serial number, last update
 - **5 Binary Sensor Entities**: Freeze protection, child lock, schedule active, hold, online status
+- **Schedule** (calendar): the heater's weekly schedule, view-only
 - **Night Light** (light): on/off, brightness and RGB colour. Turning it on sets the app's On mode, turning it off sets Off; in Auto mode it shows as off
 - **Night Light Mode** (select): Auto, On or Off, as in the Envi app
 
@@ -59,17 +58,17 @@ For each Envi heater, the integration creates:
 
 Control your heaters through the climate entities:
 - Set target temperature
-- Turn heaters on/off
+- Turn heaters on/off, on their own or together with a new temperature
 - View current ambient temperature
 
 ### Custom Services
 
 - `smart_envi.refresh_all`: Refresh all heaters
 - `smart_envi.get_status`: Get detailed device status
-- `smart_envi.get_schedule`: Get a heater's current schedule
+- `smart_envi.get_schedule`: Get every event in a heater's weekly schedule
 - `smart_envi.test_connection`: Test API connection
 
-Each heater also gets a **Schedule** calendar and a **Next Schedule Change** sensor. Schedules are view-only in Home Assistant (the Envi API offers no way to save them); edit them in the Envi app.
+Schedules are view-only in Home Assistant (the Envi API offers no way to save them); edit them in the Envi app.
 
 See the [full documentation](custom_components/smart_envi/README.md) for detailed usage examples.
 

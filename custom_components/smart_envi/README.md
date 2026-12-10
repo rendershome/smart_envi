@@ -9,12 +9,13 @@ A comprehensive Home Assistant integration for Envi Smart Heaters (manufactured 
 ### Key Features
 
 #### 🔧 Enhanced API Client
+- **Envi API v2**: The same API version the Envi app uses
 - **Smart Token Management**: Automatic token refresh with expiration tracking
 - **Retry Logic**: Automatic retry on authentication failures
 - **Error Classification**: Specific error types for better debugging
 - **Connection Resilience**: Handles network issues gracefully
 - **Temperature Conversion**: Built-in C/F conversion utilities
-- **Schedule Management**: Full CRUD operations for heating schedules
+- **Schedules**: Reads heating schedules (view-only)
 
 #### 🏠 Improved Climate Entities
 - **Device Information**: Proper device registry integration with location support
@@ -26,12 +27,13 @@ A comprehensive Home Assistant integration for Envi Smart Heaters (manufactured 
 - **Coordinator-Based**: Uses DataUpdateCoordinator for efficient updates
 
 #### 📊 Sensor Entities
-Each heater automatically creates 10 diagnostic sensors:
+Each heater automatically creates 11 sensors:
 - **Signal Strength**: WiFi signal strength percentage
 - **Firmware Version**: Device firmware version
 - **Mode**: Current operating mode (Heat, Auto, etc.)
 - **Schedule Name**: Name of active schedule
 - **Schedule Temperature**: Temperature set by active schedule
+- **Next Schedule Change**: When the schedule next changes the temperature
 - **WiFi Network**: Connected WiFi SSID
 - **Location**: Device location name
 - **Model**: Device model number
@@ -46,9 +48,14 @@ Each heater automatically creates 5 binary sensors:
 - **Hold**: Whether device is in hold mode
 - **Online**: Device connectivity status
 
+#### 💡 Night Light and Calendar Entities
+- **Night Light** (light): On/off, brightness and colour, on heaters that have one
+- **Night Light Mode** (select): Auto, On or Off, as in the Envi app
+- **Schedule** (calendar): The heater's weekly schedule
+
 #### 🛠️ Custom Services
 - `smart_envi.refresh_all`: Refresh all heaters via coordinator
-- `smart_envi.get_schedule`: Get current schedule for a heater
+- `smart_envi.get_schedule`: Get every event in a heater's weekly schedule
 - `smart_envi.get_status`: Get detailed device status
 - `smart_envi.test_connection`: Test API connection
 
@@ -58,6 +65,8 @@ as a calendar per heater, through the integration's options ("View schedules"),
 or with `smart_envi.get_schedule`.
 
 ## 📋 Installation
+
+Install it from Marketplace (see the [main README](../../README.md#installation)), or by hand:
 
 1. Copy the `smart_envi` folder to your `custom_components` directory
 2. Restart Home Assistant
@@ -79,6 +88,7 @@ The integration uses the standard Home Assistant config flow:
 The integration creates climate entities for each Envi heater:
 - **Temperature Control**: Set target temperature (50°F - 86°F)
 - **On/Off Control**: Turn heaters on/off
+- **Both at once**: `climate.set_temperature` with `hvac_mode: heat` turns the heater on and sets its temperature
 - **Current Temperature**: Real-time ambient temperature reading
 - **Temperature Unit**: Automatically handles Celsius/Fahrenheit conversion
 
@@ -162,10 +172,12 @@ service: smart_envi.test_connection
 - Restart the integration
 
 #### "Device unavailable"
-- Check your internet connection
-- Verify the Envi API is accessible
+
+A heater shows as unavailable when Envi can't be reached, can't read the heater, or reports it offline. It comes back by itself once it can be read again.
+
+- Check the "Online" binary sensor: **Off** means Envi reports the heater offline, and **unavailable** means Envi couldn't be read
+- Check your internet connection, and whether the Envi app can see the heater
 - Check the Home Assistant logs for specific errors
-- Check the "Online" binary sensor for connectivity status
 
 #### "Services not working"
 - Ensure services are properly registered (check logs)
@@ -191,6 +203,9 @@ logger:
 - **Climate Platform** (`climate.py`): Home Assistant climate entities using coordinator
 - **Sensor Platform** (`sensor.py`): Diagnostic sensor entities
 - **Binary Sensor Platform** (`binary_sensor.py`): Status binary sensor entities
+- **Light and Select Platforms** (`light.py`, `select.py`): Night light entities
+- **Calendar Platform** (`calendar.py`, `schedule.py`): Schedule calendar
+- **Base Entity** (`entity.py`): Shared availability rule
 - **Config Flow** (`config_flow.py`): Setup and configuration
 - **Services** (`services.py`): Custom Home Assistant services
 
@@ -198,7 +213,7 @@ logger:
 
 The integration uses a DataUpdateCoordinator that:
 - Updates all devices in parallel every 30 seconds
-- Fetches device list on each update to handle new devices
+- Fetches the device list on each update (reload the integration to add entities for a new heater)
 - Shows a heater as unavailable while it can't be read
 - Provides efficient updates to all entity types
 
@@ -209,7 +224,7 @@ The integration includes comprehensive error handling:
 - **EnviApiError**: General API errors with detailed messages
 - **EnviAuthenticationError**: Authentication failures with automatic retry
 - **EnviDeviceError**: Device-specific errors
-- **UpdateFailed**: Coordinator update failures with graceful degradation
+- **UpdateFailed**: No heater could be read, so every heater shows as unavailable
 
 ### Token Management
 
@@ -223,7 +238,7 @@ The integration includes comprehensive error handling:
 The integration automatically updates device states every 30 seconds via the coordinator:
 - All devices update in parallel for efficiency
 - Immediate refresh after user actions (temperature changes, on/off)
-- Coordinator handles errors gracefully, keeping previous data when possible
+- A heater that can't be read shows as unavailable until it can; other heaters aren't affected
 
 ## 📊 Monitoring
 
@@ -263,7 +278,19 @@ Use at your own risk. The developers are not responsible for any issues that may
 
 ## 📝 Version History
 
-### v2.0.0 (Current)
+### v3.2.1 (Current)
+- Child Lock and Freeze Protection wording, stale readings, setting temperature and mode together, and `get_schedule` fixed
+- See [RELEASE_NOTES_v3.2.1.md](../../RELEASE_NOTES_v3.2.1.md) for full details
+
+### v3.2.0
+- Moved to Envi API v2
+- See [RELEASE_NOTES_v3.2.0.md](../../RELEASE_NOTES_v3.2.0.md) for full details
+
+### v3.1.0
+- Night light control, plus fixes for inverted sensors, accounts without schedules, and logging in again
+- See [RELEASE_NOTES_v3.1.0.md](../../RELEASE_NOTES_v3.1.0.md) for full details
+
+### v2.0.0
 - **First Official Release**: Production-ready integration
 - **Complete Feature Set**: All features consolidated from pre-release phase
 - See [RELEASE_NOTES_v2.0.0.md](../../RELEASE_NOTES_v2.0.0.md) for full details
