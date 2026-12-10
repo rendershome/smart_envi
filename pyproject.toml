@@ -1,6 +1,6 @@
 [project]
 name = "smart_envi"
-version = "3.1.0"
+version = "3.2.0"
 description = "Home Assistant custom integration for Envi Smart Heaters"
 requires-python = ">=3.14.2"
 
