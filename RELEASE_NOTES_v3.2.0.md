@@ -2,7 +2,7 @@
 
 Changes since `v3.1.0`. Still requires Home Assistant 2026.11 or later.
 
-If you're updating from `v3.0.0`, you also get everything in [v3.1.0](https://github.com/ssalahi/smart_envi/blob/v3.2.0/RELEASE_NOTES_v3.1.0.md), including its note about checking automations that use Freeze Protection or Child Lock.
+If you're updating from `v3.0.0`, you also get everything in [v3.1.0](https://github.com/rendershome/smart_envi/blob/main/RELEASE_NOTES_v3.1.0.md), including its note about checking automations that use Freeze Protection or Child Lock.
 
 ## ✨ New
 
