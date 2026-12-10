@@ -13,6 +13,7 @@ from homeassistant.const import ATTR_ENTITY_ID
 
 from .const import DOMAIN
 from .api import EnviApiClient, EnviApiError, EnviDeviceError
+from .schedule import event_temperature
 
 if TYPE_CHECKING:
     from .coordinator import EnviDataUpdateCoordinator
@@ -155,7 +156,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 "schedule_id": schedule_id,
                 "enabled": schedule_info.get("enabled", False) if isinstance(schedule_info, dict) else False,
                 "name": schedule_info.get("name") or schedule_info.get("title") if isinstance(schedule_info, dict) else None,
-                "temperature": schedule_info.get("temperature") if isinstance(schedule_info, dict) else None,
+                "temperature": event_temperature(schedule_info) if isinstance(schedule_info, dict) else None,
                 "times": schedule_info.get("times", []) if isinstance(schedule_info, dict) else [],
             }
             

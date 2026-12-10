@@ -23,7 +23,7 @@ MIN_TEMPERATURE_C = 10
 MAX_TEMPERATURE_C = 30
 
 # API Configuration
-BASE_URL = "https://app-apis.enviliving.com/apis/v1"
+BASE_URL = "https://app-apis.enviliving.com/apis/v2"
 MAX_RETRIES = 3
 INITIAL_RETRY_DELAY = 1  # seconds
 MAX_RETRY_DELAY = 30  # seconds
@@ -38,6 +38,7 @@ ENDPOINTS = {
     "schedule_list": "schedule/list",
 }
 
-# msgCode Envi sends, with HTTP 400, from schedule/list when the account has no
-# schedules ("Press + button to create a new schedule")
+# msgCode API v1 sends, with HTTP 400, from schedule/list when the account has no
+# schedules ("Press + button to create a new schedule"). API v2 answers with an
+# empty list instead; this is kept in case it ever sends the same code.
 NO_SCHEDULES_MSG_CODE = 5042

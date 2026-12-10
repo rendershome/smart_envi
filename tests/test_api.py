@@ -60,7 +60,7 @@ async def test_schedule_list_without_schedules_is_empty(
     aioclient_mock: AiohttpClientMocker,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Envi answers an account with no schedules with a 400 and msgCode 5042."""
+    """A 400 with msgCode 5042 (API v1's answer for no schedules) is an empty list."""
     aioclient_mock.get(
         f"{BASE_URL}/{ENDPOINTS['schedule_list']}",
         status=400,
@@ -73,6 +73,69 @@ async def test_schedule_list_without_schedules_is_empty(
 
     assert await _logged_in_client(hass).get_schedule_list() == []
     assert "ERROR" not in caplog.text
+
+
+async def test_empty_schedule_list(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """API v2 answers an account with no schedules with an empty list."""
+    aioclient_mock.get(
+        f"{BASE_URL}/{ENDPOINTS['schedule_list']}",
+        json={
+            "status": "success",
+            "statusCode": 200,
+            "msgCode": 1040,
+            "msg": "Schedule list fetched successfully",
+            "data": [],
+        },
+    )
+
+    assert await _logged_in_client(hass).get_schedule_list() == []
+
+
+async def test_uses_api_v2() -> None:
+    """Every call goes to API v2, as the Envi app's do."""
+    assert BASE_URL == "https://app-apis.enviliving.com/apis/v2"
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        ([{"id": 47, "name": "Heater"}, {"id": 48}], ["47", "48"]),
+        ([{"name": "No id"}, {"id": 48}], ["48"]),
+        ([], []),
+    ],
+)
+async def test_device_list(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, data, expected
+) -> None:
+    """Ids come back as strings; entries without one are skipped."""
+    aioclient_mock.get(
+        f"{BASE_URL}/{ENDPOINTS['device_list']}",
+        json={"status": "success", "data": data},
+    )
+
+    assert await _logged_in_client(hass).fetch_all_device_ids() == expected
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"status": "success"},
+        {"status": "success", "data": None},
+        {"status": "success", "data": {"devices": [{"id": 47}]}},
+        {"status": "success", "data": [{"device_id": 47}]},
+        {"status": "success", "data": ["47"]},
+    ],
+)
+async def test_unreadable_device_list_raises(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, body: dict
+) -> None:
+    """A list in an unexpected format is an error, not an account with no heaters."""
+    aioclient_mock.get(f"{BASE_URL}/{ENDPOINTS['device_list']}", json=body)
+
+    with pytest.raises(EnviApiError, match="Invalid device list format"):
+        await _logged_in_client(hass).fetch_all_device_ids()
 
 
 async def test_schedule_list_other_bad_request_still_raises(

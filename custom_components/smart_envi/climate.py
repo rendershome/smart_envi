@@ -19,6 +19,7 @@ from .const import (
 )
 from .api import EnviApiError, EnviDeviceError, EnviAuthenticationError, parse_api_bool
 from .coordinator import EnviDataUpdateCoordinator
+from .schedule import event_temperature
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -139,7 +140,7 @@ class EnviHeater(CoordinatorEntity, ClimateEntity):
         schedule_temp = None
         if isinstance(schedule, dict):
             schedule_name = schedule.get("name") or schedule.get("title")
-            schedule_temp = schedule.get("temperature")
+            schedule_temp = event_temperature(schedule)
         
         self._attr_extra_state_attributes = {
             "signal_strength": data.get("signal_strength"),

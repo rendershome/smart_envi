@@ -435,14 +435,21 @@ class EnviApiClient:
         return device_id
 
     async def fetch_all_device_ids(self) -> list[str]:
-        """Fetch all device IDs with validation."""
+        """Fetch all device IDs with validation.
+
+        Raises:
+            EnviApiError: If the answer isn't a list of devices with ids. An
+                empty list means the account has no heaters, so an answer that
+                can't be read must not be reported as one.
+        """
         data = await self._request("GET", ENDPOINTS["device_list"])
-        device_list = data.get("data", [])
-        
+        device_list = data.get("data")
+
         if not isinstance(device_list, list):
-            _LOGGER.error("Invalid device list format: expected list, got %s", type(device_list).__name__)
-            return []
-        
+            raise EnviApiError(
+                f"Invalid device list format: expected list, got {type(device_list).__name__}"
+            )
+
         device_ids = []
         for device in device_list:
             if not isinstance(device, dict):
@@ -453,7 +460,9 @@ class EnviApiClient:
                 device_ids.append(str(device_id))
             else:
                 _LOGGER.warning("Device entry missing 'id' field: %s", device)
-        
+
+        if device_list and not device_ids:
+            raise EnviApiError("Invalid device list format: no entry has an id")
         return device_ids
 
     async def get_device_state(self, device_id: str) -> dict:
@@ -538,7 +547,7 @@ class EnviApiClient:
         try:
             data = await self._request("GET", ENDPOINTS["schedule_list"])
         except EnviApiError as err:
-            # An account without schedules gets a 400 rather than an empty list
+            # API v1 answered an account without schedules with a 400
             if str(err.msg_code) == str(NO_SCHEDULES_MSG_CODE):
                 return []
             raise

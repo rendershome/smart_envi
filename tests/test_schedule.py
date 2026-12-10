@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, time
 from zoneinfo import ZoneInfo
 
-from custom_components.smart_envi.schedule import events_between, weekly_events
+from custom_components.smart_envi.schedule import event_temperature, events_between, weekly_events
 
 from .conftest import SCHEDULE
 
@@ -23,8 +23,15 @@ def test_weekly_events_flatten_groups() -> None:
         (0, time(19, 0), "Evenings", 68.0),
         (0, time(21, 0), "Overnight", 62.0),
     ]
-    # Uses heat_to, not the always-zero "temperature" field
     assert all(e.temperature in (62.0, 68.0) for e in events)
+
+
+def test_event_temperature() -> None:
+    """v2's heat_to wins; the older temperature field is only a fallback."""
+    assert event_temperature({"heat_to": 80, "cool_to": 90}) == 80
+    assert event_temperature({"heat_to": 20, "temperature": 0}) == 20
+    assert event_temperature({"temperature": 62}) == 62
+    assert event_temperature({"cool_to": 90}) is None
 
 
 def test_events_on_a_weekday() -> None:

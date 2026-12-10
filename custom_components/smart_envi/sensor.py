@@ -13,6 +13,7 @@ from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 
 from .const import DOMAIN
 from .coordinator import EnviDataUpdateCoordinator
+from .schedule import event_temperature
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -207,7 +208,7 @@ class EnviScheduleNameSensor(EnviSensor):
                     # Add schedule details as attributes
                     self._attr_extra_state_attributes = {
                         "schedule_id": schedule.get("schedule_id"),
-                        "temperature": schedule.get("temperature"),
+                        "temperature": event_temperature(schedule),
                         "trigger_time": schedule.get("trigger_time"),
                         "day": schedule.get("day"),
                     }
@@ -257,7 +258,7 @@ class EnviScheduleTemperatureSensor(EnviSensor):
                 self._attr_native_unit_of_measurement = UnitOfTemperature.FAHRENHEIT
             
             if isinstance(schedule, dict):
-                temp = schedule.get("temperature")
+                temp = event_temperature(schedule)
                 if temp is not None:
                     # Keep temperature in device's native unit (no conversion)
                     # The API already returns it in the correct unit
@@ -310,7 +311,7 @@ class EnviNextScheduleChangeSensor(EnviSensor):
             self._attr_native_value = None
         self._attr_extra_state_attributes = {
             "title": schedule.get("title"),
-            "temperature": schedule.get("temperature"),
+            "temperature": event_temperature(schedule),
             "temperature_unit": data.get("temperature_unit"),
             "schedule_name": schedule.get("name"),
         }

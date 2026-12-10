@@ -7,12 +7,12 @@ from unittest.mock import AsyncMock
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from homeassistant.util.unit_system import METRIC_SYSTEM
+from homeassistant.util.unit_system import METRIC_SYSTEM, US_CUSTOMARY_SYSTEM
 import pytest
 
 from custom_components.smart_envi.const import DOMAIN
 
-from .conftest import DEVICE_ID, DEVICE_STATE, SERIAL
+from .conftest import DEVICE_ID, DEVICE_STATE, SCHEDULE, SERIAL
 
 
 def _entity_id(hass: HomeAssistant, platform: str, unique_id: str) -> str:
@@ -109,6 +109,27 @@ async def test_next_schedule_change_sensor(
     assert datetime.fromisoformat(state.state) == datetime.fromisoformat("2026-10-12T01:00:00+00:00")
     assert state.attributes["title"] == "Overnight"
     assert state.attributes["temperature"] == 62
+
+
+async def test_schedule_temperature(
+    hass: HomeAssistant, mock_client: AsyncMock, config_entry
+) -> None:
+    """The scheduled temperature shows wherever the heater's schedule does."""
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    await _setup(hass, config_entry)
+
+    sensor = hass.states.get(_entity_id(hass, "sensor", f"{DOMAIN}_{SERIAL}_schedule_temperature"))
+    assert float(sensor.state) == 62
+    name = hass.states.get(_entity_id(hass, "sensor", f"{DOMAIN}_{SERIAL}_schedule_name"))
+    assert name.attributes["temperature"] == 62
+    climate_id = _entity_id(hass, "climate", f"{DOMAIN}_{SERIAL}")
+    assert hass.states.get(climate_id).attributes["schedule_temperature"] == 62
+
+    mock_client.get_schedule_list.return_value = [SCHEDULE]
+    response = await hass.services.async_call(
+        DOMAIN, "get_schedule", {"entity_id": climate_id}, blocking=True, return_response=True
+    )
+    assert response["temperature"] == 62
 
 
 async def test_next_schedule_change_empty_when_schedule_inactive(

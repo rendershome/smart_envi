@@ -45,7 +45,8 @@ DEVICE_STATE = {
         "schedule_id": 777,
         "name": "Main Floor",
         "title": "Overnight",
-        "temperature": 62,
+        "heat_to": 62,
+        "cool_to": 90,
         "trigger_time": "01:00",
         "day": "monday",
         "eventDate": "2026-10-12T01:00:00.000Z",
@@ -64,8 +65,8 @@ SCHEDULE = {
             "saturday": False,
             "sunday": False,
             "events": [
-                {"local_time": "19:00", "heat_to": 68, "cool_to": 68, "temperature": 0, "title": "Evenings"},
-                {"local_time": "21:00", "heat_to": 62, "cool_to": 62, "temperature": 0, "title": "Overnight"},
+                {"local_time": "19:00", "heat_to": 68, "cool_to": 68, "title": "Evenings"},
+                {"local_time": "21:00", "heat_to": 62, "cool_to": 62, "title": "Overnight"},
             ],
         },
         {
@@ -73,8 +74,8 @@ SCHEDULE = {
             "saturday": True,
             "sunday": True,
             "events": [
-                {"local_time": "07:00", "heat_to": 68, "cool_to": 68, "temperature": 0, "title": "Morning"},
-                {"local_time": "21:00", "heat_to": 62, "cool_to": 62, "temperature": 0, "title": "Overnight"},
+                {"local_time": "07:00", "heat_to": 68, "cool_to": 68, "title": "Morning"},
+                {"local_time": "21:00", "heat_to": 62, "cool_to": 62, "title": "Overnight"},
             ],
         },
     ],
