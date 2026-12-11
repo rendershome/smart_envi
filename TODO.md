@@ -2,10 +2,6 @@
 
 Last updated 2026-12-11, after v3.2.3. Remove an item once it's done.
 
-## Waiting on someone
-
-- [ ] **Upstream PR [rendershome/smart_envi#15](https://github.com/rendershome/smart_envi/pull/15)** (v3.2.1) is open and unreviewed. It must not be merged together with rendershome/smart_envi#13: an 80°F setpoint would show as 176°F.
-
 ## Bugs
 
 Reproduced in tests unless marked otherwise.
