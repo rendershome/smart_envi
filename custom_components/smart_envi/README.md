@@ -212,7 +212,7 @@ logger:
 
 The integration uses a DataUpdateCoordinator that:
 - Updates all devices in parallel every 30 seconds
-- Fetches the device list on each update (reload the integration to add entities for a new heater)
+- Fetches the device list on each update, and reloads the integration once to add a new heater
 - Shows a heater as unavailable while it can't be read
 - Provides efficient updates to all entity types
 
@@ -277,7 +277,11 @@ Use at your own risk. The developers are not responsible for any issues that may
 
 ## 📝 Version History
 
-### v3.2.2 (Current)
+### v3.2.3 (Current)
+- Heaters added in the Envi app appear without reloading the integration
+- See [RELEASE_NOTES_v3.2.3.md](../../RELEASE_NOTES_v3.2.3.md) for full details
+
+### v3.2.2
 - Outages no longer fill the log, and temperatures are sent as whole degrees
 - See [RELEASE_NOTES_v3.2.2.md](../../RELEASE_NOTES_v3.2.2.md) for full details
 
