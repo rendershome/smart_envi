@@ -2,7 +2,6 @@
 from datetime import timedelta
 
 DOMAIN = "smart_envi"
-OPTIONS_KEY = "smart_envi_options"
 
 # Update interval: 30 seconds (balance between responsiveness and API load)
 SCAN_INTERVAL = timedelta(seconds=30)
@@ -23,7 +22,7 @@ MIN_TEMPERATURE_C = 10
 MAX_TEMPERATURE_C = 30
 
 # API Configuration
-BASE_URL = "https://app-apis.enviliving.com/apis/v1"
+BASE_URL = "https://app-apis.enviliving.com/apis/v2"
 MAX_RETRIES = 3
 INITIAL_RETRY_DELAY = 1  # seconds
 MAX_RETRY_DELAY = 30  # seconds
@@ -34,5 +33,11 @@ ENDPOINTS = {
     "device_list": "device/list",
     "device_get": "device/{device_id}",
     "device_update": "device/update-temperature/{device_id}",
+    "night_light": "device/night-light-setting/{device_id}",
     "schedule_list": "schedule/list",
 }
+
+# msgCode API v1 sends, with HTTP 400, from schedule/list when the account has no
+# schedules ("Press + button to create a new schedule"). API v2 answers with an
+# empty list instead; this is kept in case it ever sends the same code.
+NO_SCHEDULES_MSG_CODE = 5042

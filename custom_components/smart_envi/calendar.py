@@ -8,15 +8,15 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .coordinator import EnviDataUpdateCoordinator
+from .entity import EnviEntity
 from .schedule import ScheduleEvent, events_between
 
 
-class EnviScheduleCalendar(CoordinatorEntity[EnviDataUpdateCoordinator], CalendarEntity):
+class EnviScheduleCalendar(EnviEntity, CalendarEntity):
     """A heater's schedule: each event is a setpoint held until the next one."""
 
     _attr_has_entity_name = True
@@ -29,10 +29,6 @@ class EnviScheduleCalendar(CoordinatorEntity[EnviDataUpdateCoordinator], Calenda
         self.device_key = coordinator.device_key(self.device_id)
         self._attr_unique_id = f"{DOMAIN}_{self.device_key}_schedule_calendar"
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, self.device_key)})
-
-    @property
-    def available(self) -> bool:
-        return super().available and self.coordinator.get_device_data(self.device_id) is not None
 
     @property
     def event(self) -> CalendarEvent | None:

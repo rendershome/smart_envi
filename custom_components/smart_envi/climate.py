@@ -1,13 +1,13 @@
 import logging
+import math
 from typing import ClassVar
 
 from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature
-from homeassistant.components.climate.const import HVACMode
+from homeassistant.components.climate.const import ATTR_HVAC_MODE, HVACMode
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity import DeviceInfo
 
 from .const import (
@@ -17,8 +17,10 @@ from .const import (
     MIN_TEMPERATURE,
     MIN_TEMPERATURE_C,
 )
-from .api import EnviApiError, EnviDeviceError, EnviAuthenticationError
+from .api import EnviApiError, EnviDeviceError, parse_api_bool
 from .coordinator import EnviDataUpdateCoordinator
+from .entity import EnviEntity
+from .schedule import event_temperature
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -30,7 +32,7 @@ MODE_MAP = {
 }
 
 
-class EnviHeater(CoordinatorEntity, ClimateEntity):
+class EnviHeater(EnviEntity, ClimateEntity):
     """Representation of a Smart Envi heater using centralized coordinator.
     
     This entity provides climate control functionality for Smart Envi heaters,
@@ -58,7 +60,6 @@ class EnviHeater(CoordinatorEntity, ClimateEntity):
         | ClimateEntityFeature.TURN_OFF
     )
     _attr_target_temperature_step = 1.0
-    _enable_turn_on_off_backwards_compatibility = False
     
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
@@ -139,7 +140,7 @@ class EnviHeater(CoordinatorEntity, ClimateEntity):
         schedule_temp = None
         if isinstance(schedule, dict):
             schedule_name = schedule.get("name") or schedule.get("title")
-            schedule_temp = schedule.get("temperature")
+            schedule_temp = event_temperature(schedule)
         
         self._attr_extra_state_attributes = {
             "signal_strength": data.get("signal_strength"),
@@ -156,35 +157,12 @@ class EnviHeater(CoordinatorEntity, ClimateEntity):
             "schedule_active": data.get("is_schedule_active", False),
             "schedule_name": schedule_name,
             "schedule_temperature": schedule_temp,
-            "freeze_protect": self._parse_inverted_bool(data.get("freeze_protect_setting"), default_on=True),
-            "child_lock": self._parse_inverted_bool(data.get("child_lock_setting"), default_on=False),
+            "freeze_protect": parse_api_bool(data.get("freeze_protect_setting"), default=True),
+            "child_lock": parse_api_bool(data.get("child_lock_setting"), default=False),
             "hold": data.get("is_hold", False),
             "geofence_active": data.get("is_geofence_active", False),
             "last_update": data.get("device_status_res_at") or data.get("device_status_req_at"),
         }
-
-    def _parse_inverted_bool(self, value, default_on: bool = True) -> bool:
-        """Parse API boolean values with inverted semantics.
-        
-        API returns True when feature is OFF, False when ON.
-        
-        Args:
-            value: API value (bool, int, str, or None)
-            default_on: Default value if None or unexpected type
-            
-        Returns:
-            Inverted boolean (True = feature ON, False = feature OFF)
-        """
-        if value is None:
-            return default_on
-        if isinstance(value, bool):
-            return not value
-        if isinstance(value, (int, str)):
-            if value in (1, "true", "True", "1"):
-                return False
-            if value in (0, "false", "False", "0"):
-                return True
-        return not bool(value)
 
     @property
     def available(self) -> bool:
@@ -194,12 +172,8 @@ class EnviHeater(CoordinatorEntity, ClimateEntity):
         the cloud then keeps serving the last values it heard, which can be
         days old.
         """
-        data = self.coordinator.get_device_data(self.device_id)
-        return (
-            self.coordinator.last_update_success
-            and data is not None
-            and data.get("device_status", 1) != 0
-        )
+        data = self.coordinator.get_device_data(self.device_id) or {}
+        return super().available and data.get("device_status", 1) != 0
 
     @property
     def native_temperature_unit(self) -> str:
@@ -253,13 +227,15 @@ class EnviHeater(CoordinatorEntity, ClimateEntity):
         )
 
     async def async_set_temperature(self, **kwargs) -> None:
-        """Set new target temperature.
+        """Set new target temperature, and the mode too if one is given.
         
         Args:
             **kwargs: May contain ATTR_TEMPERATURE with the target temperature in
-                the heater's unit (Home Assistant converts to it before calling)
+                the heater's unit (Home Assistant converts to it before calling),
+                and ATTR_HVAC_MODE with the mode to switch to
             
         Raises:
+            ServiceValidationError: If the heater doesn't have that mode
             HomeAssistantError: If temperature is invalid or setting fails
         """
         temperature = kwargs.get(ATTR_TEMPERATURE)
@@ -277,12 +253,31 @@ class EnviHeater(CoordinatorEntity, ClimateEntity):
                 f"Received: {temperature}°{unit}"
             )
 
-        # The heater takes whole degrees; send an int when the value is one
-        temp_to_send = int(temperature) if float(temperature).is_integer() else temperature
+        # Home Assistant passes the mode on without checking that the heater has it
+        hvac_mode = kwargs.get(ATTR_HVAC_MODE)
+        if hvac_mode is not None and hvac_mode not in self.hvac_modes:
+            raise ServiceValidationError(
+                f"Mode must be one of {', '.join(self.hvac_modes)}. Received: {hvac_mode}"
+            )
+
+        # Turn the heater on before changing its temperature, or off after, so
+        # the requested mode and temperature are what it ends up with.
+        if hvac_mode == HVACMode.HEAT:
+            await self.async_set_hvac_mode(HVACMode.HEAT)
+        await self._async_send_temperature(temperature)
+        if hvac_mode == HVACMode.OFF:
+            await self.async_set_hvac_mode(HVACMode.OFF)
+
+    async def _async_send_temperature(self, temperature: float) -> None:
+        """Send a validated target temperature to the heater."""
+        unit = self._temperature_unit_api
+        # The heater takes whole degrees, but a temperature that Home Assistant
+        # converted from another unit usually isn't one (21°C is 69.8°F)
+        temp_to_send = math.floor(temperature + 0.5)
 
         try:
             await self.client.set_temperature(self.device_id, temp_to_send)
-            self._target_temperature = temperature
+            self._target_temperature = temp_to_send
             _LOGGER.debug("Set temperature to %s°%s for %s", temp_to_send, unit, self.device_id)
             # Refresh this device's data immediately
             await self.coordinator.async_refresh_device(self.device_id)

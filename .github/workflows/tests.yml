@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.13"
+          python-version: "3.14"
       # Create the venv by hand instead of activate-environment: homeassistant
       # installs its own uv into .venv, which would then shadow setup-uv's uv
       # and break its post-job cache prune.

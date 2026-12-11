@@ -6,10 +6,17 @@ import logging
 from datetime import datetime, timedelta
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import EnviApiClient, EnviApiError, EnviAuthenticationError, EnviDeviceError
+from .api import (
+    EnviApiClient,
+    EnviApiError,
+    EnviAuthenticationError,
+    EnviDeviceError,
+    build_night_light_setting,
+)
 from .const import DOMAIN, SCAN_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
@@ -46,22 +53,28 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
         self.entry_id = entry_id
         self.device_data: dict[str, dict] = {}
         self.device_ids: list[str] = []
+        # Heaters whose cached data is old because their last read failed
+        self._unread_device_ids: set[str] = set()
+        # Heaters that had entities made for them when the integration started:
+        # those it could read then. None until the first read succeeds.
+        self._known_device_ids: set[str] | None = None
         self.schedules: dict[int, dict] = {}
         self._schedules_fetched_at: datetime | None = None
+        self._schedules_failing = False
 
     async def _async_update_data(self) -> dict[str, dict]:
         """Fetch data from Envi API.
 
         This method fetches device IDs first, then fetches data for all devices
-        in parallel. If some devices fail, it keeps cached data for those devices
-        and only updates successful devices. This provides graceful degradation.
+        in parallel. If some devices fail, the others still update; the failed ones
+        keep their cached data but show as unavailable (see is_device_current).
 
         Returns:
             Dictionary mapping device_id to device data
             
         Raises:
-            UpdateFailed: If authentication fails, API errors occur, or no device
-                data is available (even from cache)
+            ConfigEntryAuthFailed: If Envi rejects the stored credentials
+            UpdateFailed: If API errors occur, or no heater could be read
         """
         try:
             # Always fetch device IDs first to handle new devices
@@ -71,10 +84,6 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
             _LOGGER.debug("Fetched %s device IDs: %s", len(device_ids), device_ids)
             
             if not device_ids:
-                # No devices found - keep existing data if available
-                if self.device_data:
-                    _LOGGER.warning("No devices found in account, keeping cached data")
-                    return self.device_data
                 raise UpdateFailed("No devices found in Envi account")
             
             # Update device_ids list
@@ -97,58 +106,78 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
                     exc_type = type(result).__name__
                     exc_msg = str(result)
                     failed_devices.append((device_id, exc_type, exc_msg))
-                    _LOGGER.warning(
-                        "Error fetching device %s: %s: %s. Keeping cached data if available.",
+                    # Warn when a heater first fails, not on every poll after
+                    first = device_id not in self._unread_device_ids
+                    _LOGGER.log(
+                        logging.WARNING if first else logging.DEBUG,
+                        "Could not read heater %s: %s: %s",
                         device_id,
                         exc_type,
                         exc_msg,
+                        exc_info=None if isinstance(result, EnviApiError) else result,
                     )
-                    # Keep previous data if available (graceful degradation)
+                    # Keep previous data: it still says which heater this is
                     if device_id in self.device_data:
                         device_data[device_id] = self.device_data[device_id]
-                        _LOGGER.debug("Using cached data for device %s", device_id)
-                    else:
-                        _LOGGER.error(
-                            "Device %s failed and no cached data available. "
-                            "Device will appear unavailable.",
-                            device_id,
-                        )
                 else:
                     device_data[device_id] = result
                     successful_updates += 1
-            
-            # Log summary
-            if failed_devices:
-                _LOGGER.warning(
-                    "Update completed with %s successful and %s failed devices",
-                    successful_updates,
-                    len(failed_devices),
-                )
-            else:
-                _LOGGER.debug("Successfully updated all %s devices", successful_updates)
+                    if device_id in self._unread_device_ids:
+                        _LOGGER.info("Heater %s can be read again", device_id)
+
+            _LOGGER.debug(
+                "Update completed with %s successful and %s failed devices",
+                successful_updates,
+                len(failed_devices),
+            )
 
             # Store the data
             self.device_data = device_data
+            self._unread_device_ids = {device_id for device_id, _, _ in failed_devices}
 
+            if not successful_updates:
+                _, exc_type, exc_msg = failed_devices[0]
+                raise UpdateFailed(f"Could not read any heater: {exc_type}: {exc_msg}")
+
+            self._async_reload_for_new_heaters(set(device_ids) - self._unread_device_ids)
             await self._async_refresh_schedules()
-
-            # Only fail if we have no data at all (not even cached)
-            if not device_data:
-                raise UpdateFailed(
-                    "No device data available. All devices failed and no cached data exists."
-                )
 
             return device_data
 
+        except UpdateFailed:
+            raise
         except EnviAuthenticationError as err:
-            _LOGGER.exception("Authentication failed: %s", err)
-            raise UpdateFailed(f"Authentication failed: {err}") from err
+            # Envi rejected the stored credentials (e.g. the password was
+            # changed): ask the user to log in again instead of retrying.
+            raise ConfigEntryAuthFailed(f"Authentication failed: {err}") from err
         except EnviApiError as err:
-            _LOGGER.exception("API error during update: %s", err)
+            # Home Assistant logs this once, and again when updates recover
             raise UpdateFailed(f"API error: {err}") from err
         except Exception as err:
-            _LOGGER.error("Unexpected error during update: %s", err, exc_info=True)
+            if self.last_update_success:
+                _LOGGER.exception("Unexpected error during update")
             raise UpdateFailed(f"Unexpected error: {err}") from err
+
+    def _async_reload_for_new_heaters(self, read_ids: set[str]) -> None:
+        """Reload the integration when a heater it has no entities for can be read.
+
+        Entities are made when the integration starts, so a reload adds them for
+        a heater added in the Envi app. A heater removed and re-added there gets
+        a new Envi id, so it reloads too; setup then moves its entities over.
+        A heater that can't be read yet is left until it can.
+        """
+        if self._known_device_ids is None:
+            self._known_device_ids = read_ids
+            return
+        new_ids = read_ids - self._known_device_ids
+        if not new_ids:
+            return
+        self._known_device_ids |= new_ids
+        _LOGGER.info(
+            "Found heater %s, which has no entities yet; reloading to add them",
+            ", ".join(sorted(new_ids)),
+        )
+        self.hass.config_entries.async_schedule_reload(self.entry_id)
 
     async def async_refresh_device(self, device_id: str) -> dict | None:
         """Manually refresh a specific device.
@@ -173,6 +202,7 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
                 return None
             
             self.device_data[device_id_str] = data
+            self._unread_device_ids.discard(device_id_str)
             # Notify listeners that this device's data changed
             self.async_update_listeners()
             _LOGGER.debug("Successfully refreshed device %s", device_id_str)
@@ -188,11 +218,11 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
             return None
 
     async def _fetch_device_data_safe(self, device_id: str) -> dict:
-        """Safely fetch device data with error handling and validation.
+        """Fetch device data and check that it is usable.
         
         This method is used by the coordinator to fetch individual device data
-        in parallel. Errors are caught and re-raised so the coordinator can
-        handle them appropriately (keeping cached data for failed devices).
+        in parallel. The coordinator logs and handles anything it raises
+        (keeping cached data for failed devices).
         
         Args:
             device_id: Device ID to fetch data for
@@ -206,28 +236,11 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
             Exception: For unexpected errors
         """
         device_id_str = str(device_id)
-        try:
-            data = await self.client.get_device_state(device_id_str)
-            
-            # Validate we got meaningful data
-            if not data or not isinstance(data, dict):
-                _LOGGER.warning("Empty or invalid data for device %s", device_id_str)
-                raise EnviDeviceError(f"Invalid data for device {device_id_str}")
-            
-            _LOGGER.debug("Fetched data for device %s: %s", device_id_str, data.get("name", "Unknown"))
-            return data
-        except EnviDeviceError as err:
-            # Device-specific errors - don't retry, but log
-            _LOGGER.warning("Device error for %s: %s", device_id_str, err)
-            raise
-        except EnviApiError as err:
-            # API errors - may be transient, log but don't retry here (retry handled in API client)
-            _LOGGER.warning("API error fetching device %s: %s", device_id_str, err)
-            raise
-        except Exception as err:
-            # Unexpected errors - log with full context
-            _LOGGER.warning("Unexpected error fetching device %s: %s", device_id_str, err, exc_info=True)
-            raise
+        data = await self.client.get_device_state(device_id_str)
+        if not data or not isinstance(data, dict):
+            raise EnviDeviceError(f"Invalid data for device {device_id_str}")
+        _LOGGER.debug("Fetched data for device %s: %s", device_id_str, data.get("name", "Unknown"))
+        return data
 
     async def _async_refresh_schedules(self) -> None:
         """Refresh the schedule list if it is stale. Failures keep the old list."""
@@ -240,8 +253,14 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
         try:
             schedules = await self.client.get_schedule_list()
         except EnviApiError as err:
-            _LOGGER.warning("Could not refresh schedules, keeping previous list: %s", err)
+            _LOGGER.log(
+                logging.DEBUG if self._schedules_failing else logging.WARNING,
+                "Could not refresh schedules, keeping previous list: %s",
+                err,
+            )
+            self._schedules_failing = True
             return
+        self._schedules_failing = False
         self.schedules = {
             s["id"]: s for s in schedules if isinstance(s, dict) and s.get("id") is not None
         }
@@ -254,6 +273,38 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
         if not isinstance(schedule, dict):
             return None
         return self.schedules.get(schedule.get("schedule_id"))
+
+    async def async_set_night_light(
+        self,
+        device_id: str,
+        mode: str | None = None,
+        brightness: int | None = None,
+        color: tuple[int, int, int] | None = None,
+    ) -> None:
+        """Change a heater's night light and show the change straight away.
+
+        The heater takes a few seconds to report a change, so once Envi accepts
+        it the new setting goes into the cache and listeners are told; the next
+        poll then confirms it.
+        """
+        device_id = str(device_id)
+        data = self.get_device_data(device_id)
+        if data is None:
+            raise HomeAssistantError(f"No data for heater {device_id} yet")
+        setting = build_night_light_setting(
+            data.get("night_light_setting"), mode=mode, brightness=brightness, color=color
+        )
+        try:
+            await self.client.set_night_light_setting(device_id, setting)
+        except EnviApiError as err:
+            raise HomeAssistantError(f"Failed to change the night light: {err}") from err
+        self.device_data[device_id] = {**data, "night_light_setting": setting}
+        self.async_set_updated_data(self.device_data)
+
+    def is_device_current(self, device_id: str) -> bool:
+        """Return whether a heater's data is from its latest read, not left over from an older one."""
+        device_id = str(device_id)
+        return device_id in self.device_data and device_id not in self._unread_device_ids
 
     def device_key(self, device_id: str) -> str:
         """Return the stable key for a heater: its serial number.

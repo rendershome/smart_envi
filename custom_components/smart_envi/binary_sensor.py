@@ -9,16 +9,17 @@ from homeassistant.components.binary_sensor import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 
+from .api import parse_api_bool
 from .const import DOMAIN
 from .coordinator import EnviDataUpdateCoordinator
+from .entity import EnviEntity
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class EnviBinarySensor(CoordinatorEntity, BinarySensorEntity):
+class EnviBinarySensor(EnviEntity, BinarySensorEntity):
     """Base class for Envi binary sensors."""
 
     def __init__(
@@ -37,38 +38,6 @@ class EnviBinarySensor(CoordinatorEntity, BinarySensorEntity):
         self._attr_unique_id = f"{DOMAIN}_{self.device_key}_{sensor_type}"
         self._attr_name = f"{device_name} {self._get_sensor_name()}"
     
-    def _parse_inverted_bool(self, value, default_on: bool = True) -> bool:
-        """Parse API boolean values with inverted semantics.
-        
-        The Envi API uses inverted boolean semantics for some settings:
-        - API returns True (or 1, "true", "1") when feature is OFF
-        - API returns False (or 0, "false", "0") when feature is ON
-        
-        Truth table:
-        | API Value | Meaning    | Return Value | Display    |
-        |-----------|------------|--------------|------------|
-        | True/1    | Feature OFF| False        | OFF        |
-        | False/0   | Feature ON | True         | ON         |
-        | None      | Unknown    | default_on   | default_on |
-        
-        Args:
-            value: API value (bool, int, str, or None)
-            default_on: Default value if None or unexpected type
-            
-        Returns:
-            Inverted boolean (True = feature ON, False = feature OFF)
-        """
-        if value is None:
-            return default_on
-        if isinstance(value, bool):
-            return not value
-        if isinstance(value, (int, str)):
-            if value in (1, "true", "True", "1"):
-                return False  # API True = OFF
-            if value in (0, "false", "False", "0"):
-                return True   # API False = ON
-        return not bool(value)
-
     def _get_sensor_name(self) -> str:
         """Get human-readable sensor name."""
         names = {
@@ -100,18 +69,13 @@ class EnviBinarySensor(CoordinatorEntity, BinarySensorEntity):
         self.async_write_ha_state()
 
     def _update_from_coordinator(self) -> None:
-        """Update sensor state from coordinator data."""
-        data = self.coordinator.get_device_data(self.device_id)
-        if not data:
-            return
-        # Override in subclasses
-        pass
+        """Update sensor state from coordinator data. Each sensor overrides this."""
 
 
 class EnviFreezeProtectBinarySensor(EnviBinarySensor):
     """Binary sensor for freeze protection status."""
 
-    _attr_device_class = BinarySensorDeviceClass.SAFETY
+    # No device class: "safety" shows on as "Unsafe" and off as "Safe"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_icon = "mdi:snowflake-alert"
 
@@ -129,27 +93,24 @@ class EnviFreezeProtectBinarySensor(EnviBinarySensor):
         data = self.coordinator.get_device_data(self.device_id)
         if data:
             freeze_protect = data.get("freeze_protect_setting")
-            # API returns inverted values: True=OFF, False=ON
-            self._attr_is_on = self._parse_inverted_bool(freeze_protect, default_on=True)
+            self._attr_is_on = parse_api_bool(freeze_protect, default=True)
             
             _LOGGER.debug(
-                "Freeze protect for %s (%s): raw=%s (type=%s), is_on=%s (inverted)",
+                "Freeze protect for %s (%s): raw=%s (type=%s), is_on=%s",
                 self.device_id,
                 self._device_name,
                 freeze_protect,
                 type(freeze_protect).__name__,
                 self._attr_is_on
             )
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 class EnviChildLockBinarySensor(EnviBinarySensor):
     """Binary sensor for child lock status."""
 
-    _attr_device_class = BinarySensorDeviceClass.LOCK
+    # No device class: "lock" shows on as "Unlocked" and off as "Locked"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:account-lock"
 
     def __init__(
         self,
@@ -165,21 +126,17 @@ class EnviChildLockBinarySensor(EnviBinarySensor):
         data = self.coordinator.get_device_data(self.device_id)
         if data:
             child_lock = data.get("child_lock_setting")
-            # API returns inverted values: True=OFF, False=ON
             # Default to False (unlocked) if None
-            self._attr_is_on = self._parse_inverted_bool(child_lock, default_on=False)
+            self._attr_is_on = parse_api_bool(child_lock, default=False)
             
             _LOGGER.debug(
-                "Child lock for %s (%s): raw=%s (type=%s), is_on=%s (inverted)",
+                "Child lock for %s (%s): raw=%s (type=%s), is_on=%s",
                 self.device_id,
                 self._device_name,
                 child_lock,
                 type(child_lock).__name__,
                 self._attr_is_on
             )
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 class EnviScheduleActiveBinarySensor(EnviBinarySensor):
@@ -203,9 +160,6 @@ class EnviScheduleActiveBinarySensor(EnviBinarySensor):
         data = self.coordinator.get_device_data(self.device_id)
         if data:
             self._attr_is_on = data.get("is_schedule_active", False)
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 class EnviHoldBinarySensor(EnviBinarySensor):
@@ -229,9 +183,6 @@ class EnviHoldBinarySensor(EnviBinarySensor):
         data = self.coordinator.get_device_data(self.device_id)
         if data:
             self._attr_is_on = data.get("is_hold", False)
-            self._attr_available = True
-        else:
-            self._attr_available = False
 
 
 class EnviOnlineBinarySensor(EnviBinarySensor):
@@ -256,10 +207,8 @@ class EnviOnlineBinarySensor(EnviBinarySensor):
             # Device is online if we have data and device_status is 1
             device_status = data.get("device_status", 0)
             self._attr_is_on = device_status == 1 and self.coordinator.last_update_success
-            self._attr_available = True
         else:
             self._attr_is_on = False
-            self._attr_available = False
 
 
 async def async_setup_entry(

@@ -22,7 +22,7 @@ from .const import (
     MIN_API_TIMEOUT,
     MIN_SCAN_INTERVAL,
 )
-from .schedule import WEEKDAYS
+from .schedule import WEEKDAYS, event_temperature
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -310,9 +310,7 @@ def format_schedule(schedule: dict) -> str:
             key=lambda e: str(e.get("local_time", "")),
         )
         for event in events:
-            temperature = event.get("heat_to")
-            if temperature is None:
-                temperature = event.get("temperature")
+            temperature = event_temperature(event)
             if isinstance(temperature, (int, float)):
                 temperature = f"{temperature:g}°{unit}"
             title = event.get("title") or "Scheduled change"

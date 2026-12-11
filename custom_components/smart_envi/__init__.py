@@ -24,7 +24,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import EnviApiClient, EnviAuthenticationError
-from .const import DOMAIN, SCAN_INTERVAL
+from .const import DOMAIN
 from .coordinator import EnviDataUpdateCoordinator
 from .services import async_setup_services, async_unload_services
 
@@ -35,6 +35,8 @@ PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.SENSOR,
     Platform.CALENDAR,
+    Platform.LIGHT,
+    Platform.SELECT,
 ]
 
 
@@ -51,9 +53,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     try:
         await client.authenticate()
     except EnviAuthenticationError as err:
-        raise ConfigEntryAuthFailed from err
+        raise ConfigEntryAuthFailed(str(err)) from err
     except Exception as err:
-        raise ConfigEntryNotReady from err
+        raise ConfigEntryNotReady(str(err)) from err
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = client
     

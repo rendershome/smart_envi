@@ -7,12 +7,12 @@ from unittest.mock import AsyncMock
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from homeassistant.util.unit_system import METRIC_SYSTEM
+from homeassistant.util.unit_system import METRIC_SYSTEM, US_CUSTOMARY_SYSTEM
 import pytest
 
 from custom_components.smart_envi.const import DOMAIN
 
-from .conftest import DEVICE_ID, DEVICE_STATE, SERIAL
+from .conftest import DEVICE_ID, DEVICE_STATE, SCHEDULE, SERIAL
 
 
 def _entity_id(hass: HomeAssistant, platform: str, unique_id: str) -> str:
@@ -87,6 +87,36 @@ async def test_celsius_heater_set_temperature_sends_whole_degrees(
     celsius_heater.set_temperature.assert_awaited_once_with(DEVICE_ID, 21)
 
 
+@pytest.mark.parametrize(
+    ("unit", "display", "shown", "sent"),
+    [
+        ("F", METRIC_SYSTEM, 21, 70),  # 69.8°F
+        ("F", METRIC_SYSTEM, 20, 68),  # exactly 68°F
+        ("F", METRIC_SYSTEM, 30, 86),  # the maximum
+        ("C", US_CUSTOMARY_SYSTEM, 70, 21),  # 21.1°C
+        ("C", METRIC_SYSTEM, 20.5, 21),  # halves round up
+        ("F", US_CUSTOMARY_SYSTEM, 72, 72),  # no conversion
+    ],
+)
+async def test_converted_temperature_is_sent_as_whole_degrees(
+    hass: HomeAssistant, mock_client: AsyncMock, config_entry, unit, display, shown, sent
+) -> None:
+    """Converting between °C and °F doesn't send the heater fractions of a degree."""
+    hass.config.units = display
+    mock_client.get_device_state.return_value = {**DEVICE_STATE, "temperature_unit": unit}
+    await _setup(hass, config_entry)
+
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": _entity_id(hass, "climate", f"{DOMAIN}_{SERIAL}"), "temperature": shown},
+        blocking=True,
+    )
+    (device_id, temperature), _ = mock_client.set_temperature.await_args
+    assert (device_id, temperature) == (DEVICE_ID, sent)
+    assert isinstance(temperature, int)
+
+
 async def test_offline_heater_is_unavailable(
     hass: HomeAssistant, mock_client: AsyncMock, config_entry
 ) -> None:
@@ -109,6 +139,27 @@ async def test_next_schedule_change_sensor(
     assert datetime.fromisoformat(state.state) == datetime.fromisoformat("2026-10-12T01:00:00+00:00")
     assert state.attributes["title"] == "Overnight"
     assert state.attributes["temperature"] == 62
+
+
+async def test_schedule_temperature(
+    hass: HomeAssistant, mock_client: AsyncMock, config_entry
+) -> None:
+    """The scheduled temperature shows wherever the heater's schedule does."""
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    await _setup(hass, config_entry)
+
+    sensor = hass.states.get(_entity_id(hass, "sensor", f"{DOMAIN}_{SERIAL}_schedule_temperature"))
+    assert float(sensor.state) == 62
+    name = hass.states.get(_entity_id(hass, "sensor", f"{DOMAIN}_{SERIAL}_schedule_name"))
+    assert name.attributes["temperature"] == 62
+    climate_id = _entity_id(hass, "climate", f"{DOMAIN}_{SERIAL}")
+    assert hass.states.get(climate_id).attributes["schedule_temperature"] == 62
+
+    mock_client.get_schedule_list.return_value = [SCHEDULE]
+    response = await hass.services.async_call(
+        DOMAIN, "get_schedule", {"entity_id": climate_id}, blocking=True, return_response=True
+    )
+    assert response["temperature"] == 62
 
 
 async def test_next_schedule_change_empty_when_schedule_inactive(
@@ -163,3 +214,20 @@ async def test_schedules_fetched_once_per_interval(
     await coordinator.async_refresh()
     await coordinator.async_refresh()
     assert mock_client.get_schedule_list.await_count == 1
+
+
+async def test_freeze_protect_and_child_lock_read_as_shown_in_app(
+    hass: HomeAssistant, mock_client: AsyncMock, config_entry
+) -> None:
+    """The settings are plain booleans: false is off, as the Envi app shows it."""
+    await _setup(hass, config_entry)
+
+    # The fixture has freeze_protect_setting False and child_lock_setting True
+    freeze = hass.states.get(_entity_id(hass, "binary_sensor", f"{DOMAIN}_{SERIAL}_freeze_protect"))
+    child_lock = hass.states.get(_entity_id(hass, "binary_sensor", f"{DOMAIN}_{SERIAL}_child_lock"))
+    assert freeze.state == "off"
+    assert child_lock.state == "on"
+
+    climate = hass.states.get(_entity_id(hass, "climate", f"{DOMAIN}_{SERIAL}"))
+    assert climate.attributes["freeze_protect"] is False
+    assert climate.attributes["child_lock"] is True

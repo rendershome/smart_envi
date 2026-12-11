@@ -1,0 +1,20 @@
+# Remaining work
+
+Last updated 2026-12-11, after v3.2.3. Remove an item once it's done.
+
+## Bugs
+
+Reproduced in tests unless marked otherwise.
+
+- [ ] **Offline heater shows old values.** When Envi reports a heater offline (`device_status` 0), the climate entity becomes unavailable, but its sensors, night light and calendar don't. Fix in `EnviEntity.available` (`entity.py`); the Online sensor must stay available to say Off.
+- [ ] **Permanent errors are retried.** A 404 is tried four times, with waits of 1, 2 and 4 seconds, then reported as a network error. The retry block in `EnviApiClient._request` (`api.py`) catches every `ClientError`.
+- [ ] **Actions stay registered after the integration is unloaded.** The `services_setup` flag keeps `hass.data[DOMAIN]` from ever being empty, so `async_unload_entry` (`__init__.py`) never reaches the cleanup.
+- [ ] **Several Envi accounts:** `get_schedule` and `get_status` always use the first account. See `_get_client_from_domain` (`services.py`).
+
+## Unknown
+
+- [ ] **Schedules on a Celsius account with API v2.** Only tested in Fahrenheit.
+
+## Cleanup
+
+- [ ] **Links to the old repository name:** `manifest.json` and `CODEOWNERS` name `raeapps`. GitHub redirects its links to `rendershome`, so the integration's help link opens upstream's `HELP.md`, not the fork's.

@@ -35,65 +35,15 @@
 - Decrease if you want faster failure detection
 - Keep at default for most use cases
 
-## Schedule Editor
+## Schedules
 
-### Enable Schedule
+Schedules are view-only in Home Assistant, because Envi's API offers no way to save them. Create and edit them in the Envi app.
 
-Turn the schedule on or off. When disabled, the schedule will not run and the heater will maintain its current setting.
+There are three ways to see a heater's schedule:
 
-### Schedule Name
-
-Optional name for this schedule. Examples:
-- "Weekday Schedule"
-- "Weekend Schedule"
-- "Morning Routine"
-
-### Time Entries
-
-Configure when the heater should automatically change temperature.
-
-**Format**: `HH:MM:SS,temperature,enabled`
-
-**Parameters**:
-- **Time**: 24-hour format (e.g., `08:00:00` for 8 AM)
-- **Temperature**: 50-86°F
-- **Enabled**: `true` or `false` (whether this time slot is active)
-
-**Multiple Entries**: Separate with `|` (pipe character)
-
-**Examples**:
-
-Single entry:
-```
-08:00:00,72,true
-```
-
-Two entries (morning and evening):
-```
-08:00:00,72,true|22:00:00,68,true
-```
-
-**Sample Schedules**:
-
-**Morning/Evening**:
-```
-07:00:00,72,true|22:00:00,68,true
-```
-
-**Work Day** (away during day):
-```
-06:00:00,70,true|08:00:00,62,true|17:00:00,70,true|22:00:00,65,true
-```
-
-**Weekend** (sleep in):
-```
-08:00:00,70,true|23:00:00,68,true
-```
-
-**All Day Comfort**:
-```
-00:00:00,70,true
-```
+- **Calendar**: each heater has a Schedule calendar
+- **Options**: open the integration's options and choose **View schedules**
+- **Action**: `smart_envi.get_schedule` returns every event in the week, for use in scripts and automations
 
 ## Troubleshooting
 
@@ -110,10 +60,12 @@ Two entries (morning and evening):
 - Restart the integration
 
 **"Device unavailable"**
-- Check your internet connection
-- Verify the Envi API is accessible
+
+A heater shows as unavailable when Envi can't be reached, can't read the heater, or reports it offline. It comes back by itself once it can be read again.
+
+- Check the "Online" binary sensor: **Off** means Envi reports the heater offline, and **unavailable** means Envi couldn't be read
+- Check your internet connection, and whether the Envi app can see the heater
 - Check the Home Assistant logs for specific errors
-- Check the "Online" binary sensor for connectivity status
 
 ### Debug Logging
 

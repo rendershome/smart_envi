@@ -4,29 +4,28 @@
 
 Custom component for Home Assistant to interact with [Envi eHeat Smart Heaters](https://www.eheat.com/).
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
-
 ![Envi eHeat integration preview](example.png)
 
 ## Features
 
 - **Full Climate Control**: Temperature control (50°F - 86°F) and on/off functionality
-- **Comprehensive Sensors**: 10 diagnostic sensors per device
+- **Comprehensive Sensors**: 11 sensors per device
 - **Status Monitoring**: 5 binary sensors for device status
 - **Efficient Updates**: DataUpdateCoordinator with parallel device updates
 - **Temperature Conversion**: Automatic Celsius/Fahrenheit support
-- **Custom Services**: Advanced scheduling and status monitoring
+- **Night Light**: on/off, brightness, colour and Auto mode
+- **Custom Services**: Reading schedules and heater status
 
 ## Installation
 
-### Via HACS
+### Via Marketplace
 
-1. Open HACS in Home Assistant
-2. Go to Integrations
-3. Click the three dots menu → Custom repositories
-4. Add this repository URL
-5. Search for "Envi Smart Heater" and install
-6. Restart Home Assistant
+Marketplace is built into Home Assistant and replaces HACS.
+
+1. Open Marketplace in Home Assistant
+2. Add this repository's GitHub address as a custom repository (Home Assistant asks you to connect GitHub first)
+3. Install "Envi Smart Heater"
+4. Restart Home Assistant
 
 ### Manual Installation
 
@@ -46,8 +45,10 @@ Custom component for Home Assistant to interact with [Envi eHeat Smart Heaters](
 
 For each heater:
 - **1 Climate Entity**: Temperature control and on/off
-- **10 Sensor Entities**: Signal strength, firmware, mode, schedule info, WiFi, location, model, serial, last update
+- **11 Sensor Entities**: Signal strength, firmware, mode, schedule info, next schedule change, WiFi, location, model, serial, last update
 - **5 Binary Sensors**: Freeze protect, child lock, schedule active, hold, online
+- **Schedule Calendar**: the weekly schedule, view-only
+- **Night Light**: a light and a mode select
 
 ## Requirements
 

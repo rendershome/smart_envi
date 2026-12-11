@@ -5,7 +5,7 @@ from collections.abc import Generator
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.smart_envi.const import DOMAIN
 
@@ -32,13 +32,21 @@ DEVICE_STATE = {
     "location_name": "Living Room",
     "freeze_protect_setting": False,
     "child_lock_setting": True,
+    "night_light_setting": {
+        "auto": False,
+        "on": True,
+        "off": False,
+        "brightness": 50,
+        "color": {"r": 255, "g": 2, "b": 0},
+    },
     "is_schedule_active": True,
     "is_hold": False,
     "schedule": {
         "schedule_id": 777,
         "name": "Main Floor",
         "title": "Overnight",
-        "temperature": 62,
+        "heat_to": 62,
+        "cool_to": 90,
         "trigger_time": "01:00",
         "day": "monday",
         "eventDate": "2026-10-12T01:00:00.000Z",
@@ -57,8 +65,8 @@ SCHEDULE = {
             "saturday": False,
             "sunday": False,
             "events": [
-                {"local_time": "19:00", "heat_to": 68, "cool_to": 68, "temperature": 0, "title": "Evenings"},
-                {"local_time": "21:00", "heat_to": 62, "cool_to": 62, "temperature": 0, "title": "Overnight"},
+                {"local_time": "19:00", "heat_to": 68, "cool_to": 68, "title": "Evenings"},
+                {"local_time": "21:00", "heat_to": 62, "cool_to": 62, "title": "Overnight"},
             ],
         },
         {
@@ -66,18 +74,12 @@ SCHEDULE = {
             "saturday": True,
             "sunday": True,
             "events": [
-                {"local_time": "07:00", "heat_to": 68, "cool_to": 68, "temperature": 0, "title": "Morning"},
-                {"local_time": "21:00", "heat_to": 62, "cool_to": 62, "temperature": 0, "title": "Overnight"},
+                {"local_time": "07:00", "heat_to": 68, "cool_to": 68, "title": "Morning"},
+                {"local_time": "21:00", "heat_to": 62, "cool_to": 62, "title": "Overnight"},
             ],
         },
     ],
 }
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    """Allow Home Assistant to load custom_components/smart_envi."""
-    return
 
 
 @pytest.fixture
@@ -108,5 +110,4 @@ def mock_client() -> Generator[AsyncMock]:
         client.fetch_all_device_ids.return_value = [DEVICE_ID]
         client.get_device_state.return_value = dict(DEVICE_STATE)
         client.get_schedule_list.return_value = [SCHEDULE]
-        client.convert_temperature.side_effect = lambda t, f, to: t
         yield client

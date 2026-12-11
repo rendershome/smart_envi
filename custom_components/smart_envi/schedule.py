@@ -62,6 +62,16 @@ def schedule_timezone(schedule: dict, default: tzinfo) -> tzinfo:
     return default
 
 
+def event_temperature(event: dict) -> float | None:
+    """Return the target temperature a schedule event sets, or None.
+
+    API v2 gives it as heat_to, both in schedule/list and in a heater's own
+    upcoming event. "temperature" is the older name for it.
+    """
+    temperature = event.get("heat_to")
+    return event.get("temperature") if temperature is None else temperature
+
+
 def _parse_time(value: str | None) -> time | None:
     if not value:
         return None
@@ -83,9 +93,7 @@ def weekly_events(schedule: dict) -> list[WeeklyEvent]:
             if not isinstance(event, dict):
                 continue
             start = _parse_time(event.get("local_time"))
-            temperature = event.get("heat_to")
-            if temperature is None:
-                temperature = event.get("temperature")
+            temperature = event_temperature(event)
             if start is None or temperature is None:
                 continue
             title = event.get("title") or "Scheduled change"
