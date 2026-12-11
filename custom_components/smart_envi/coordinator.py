@@ -55,6 +55,9 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
         self.device_ids: list[str] = []
         # Heaters whose cached data is old because their last read failed
         self._unread_device_ids: set[str] = set()
+        # Heaters that had entities made for them when the integration started:
+        # those it could read then. None until the first read succeeds.
+        self._known_device_ids: set[str] | None = None
         self.schedules: dict[int, dict] = {}
         self._schedules_fetched_at: datetime | None = None
         self._schedules_failing = False
@@ -136,6 +139,7 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
                 _, exc_type, exc_msg = failed_devices[0]
                 raise UpdateFailed(f"Could not read any heater: {exc_type}: {exc_msg}")
 
+            self._async_reload_for_new_heaters(set(device_ids) - self._unread_device_ids)
             await self._async_refresh_schedules()
 
             return device_data
@@ -153,6 +157,27 @@ class EnviDataUpdateCoordinator(DataUpdateCoordinator):
             if self.last_update_success:
                 _LOGGER.exception("Unexpected error during update")
             raise UpdateFailed(f"Unexpected error: {err}") from err
+
+    def _async_reload_for_new_heaters(self, read_ids: set[str]) -> None:
+        """Reload the integration when a heater it has no entities for can be read.
+
+        Entities are made when the integration starts, so a reload adds them for
+        a heater added in the Envi app. A heater removed and re-added there gets
+        a new Envi id, so it reloads too; setup then moves its entities over.
+        A heater that can't be read yet is left until it can.
+        """
+        if self._known_device_ids is None:
+            self._known_device_ids = read_ids
+            return
+        new_ids = read_ids - self._known_device_ids
+        if not new_ids:
+            return
+        self._known_device_ids |= new_ids
+        _LOGGER.info(
+            "Found heater %s, which has no entities yet; reloading to add them",
+            ", ".join(sorted(new_ids)),
+        )
+        self.hass.config_entries.async_schedule_reload(self.entry_id)
 
     async def async_refresh_device(self, device_id: str) -> dict | None:
         """Manually refresh a specific device.

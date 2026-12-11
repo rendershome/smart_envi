@@ -1,6 +1,6 @@
 # Remaining work
 
-Last updated 2026-12-10. v3.2.1 is installed and working in Home Assistant. Remove an item once it's done.
+Last updated 2026-12-11, after v3.2.3. Remove an item once it's done.
 
 ## Waiting on someone
 
@@ -11,10 +11,9 @@ Last updated 2026-12-10. v3.2.1 is installed and working in Home Assistant. Remo
 Reproduced in tests unless marked otherwise.
 
 - [ ] **Offline heater shows old values.** When Envi reports a heater offline (`device_status` 0), the climate entity becomes unavailable, but its sensors, night light and calendar don't. Fix in `EnviEntity.available` (`entity.py`); the Online sensor must stay available to say Off.
-- [ ] **New heaters need a reload.** Entities are only created at setup, in each platform's `async_setup_entry`.
 - [ ] **Permanent errors are retried.** A 404 is tried four times, with waits of 1, 2 and 4 seconds, then reported as a network error. The retry block in `EnviApiClient._request` (`api.py`) catches every `ClientError`.
 - [ ] **Actions stay registered after the integration is unloaded.** The `services_setup` flag keeps `hass.data[DOMAIN]` from ever being empty, so `async_unload_entry` (`__init__.py`) never reaches the cleanup.
-- [ ] **Several Envi accounts** (from reading the code): `get_schedule` and `get_status` always use the first account. See `_get_client_from_domain` (`services.py`).
+- [ ] **Several Envi accounts:** `get_schedule` and `get_status` always use the first account. See `_get_client_from_domain` (`services.py`).
 
 ## Unknown
 
